@@ -123,6 +123,10 @@ const TRAILING_STOP = /\.["”’')\]*_`]*\s*$/;
 
 const ABORT = "AbortError";
 
+/** WebGPU's presence never changes while the page is open: nothing to subscribe to. */
+const noSubscribe = () => () => {};
+const hasGpu = () => typeof navigator !== "undefined" && "gpu" in navigator;
+
 function createController(ui: UI) {
   let reply: Reply | null = null;
   let mode: Mode = "idle";
@@ -198,23 +202,37 @@ function createController(ui: UI) {
     return loading;
   }
 
+  /** iPhone Safari's audio session (`navigator.audioSession`), where it exists. */
+  function setSession(type: "auto" | "playback") {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (!session) return;
+    try {
+      session.type = type;
+    } catch {
+      // An older Safari that rejects the type: carry on.
+    }
+  }
+
+  /**
+   * Whether a spoken question's reply can be read out: the device can speak (WebGPU; once checked, with an
+   * adapter), the visitor hasn't said "Text is fine" and the voice hasn't failed. Nowhere else is the audio readied,
+   * so a page that will never play doesn't take the phone's audio (pausing the visitor's music) for nothing.
+   */
+  function canPlay(): boolean {
+    const device = known ? known.speak : hasGpu();
+    return device && !declined && !voiceFailed && engine().state !== "failed";
+  }
+
   /**
    * Readies the audio, inside the tap: iPhone Safari plays Web Audio as ambient sound, which the silent switch mutes,
-   * unless the session says "playback"; and Safari only plays audio from a context a tap made or resumed (a
-   * suspended one hangs quietly). Not during the mic's recording, where a "playback" session could cost the mic.
+   * unless the session says "playback"; and Safari only plays audio from a context a tap made or resumed. A context
+   * that isn't running hangs quietly: "suspended", or "interrupted", which iOS marks a live one when the mic records.
    */
   function primeAudio() {
-    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-    if (session) {
-      try {
-        session.type = "playback";
-      } catch {
-        // An older Safari that rejects the type: play anyway.
-      }
-    }
+    setSession("playback");
     try {
       if (!ctx || ctx.state === "closed") ctx = new AudioContext();
-      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      if (ctx.state !== "running") void ctx.resume().catch(() => {});
     } catch {
       ctx = null;
     }
@@ -346,7 +364,10 @@ function createController(ui: UI) {
 
   return {
     prime(opts?: { recording?: boolean }) {
-      if (!opts?.recording) primeAudio();
+      // At the mic tap the session goes back to "auto": a "playback" one, left from the last reply, could cost the
+      // mic. At Send, the audio is readied only where the reply can be spoken.
+      if (opts?.recording) setSession("auto");
+      else if (canPlay()) primeAudio();
       void checkEnv().then((e) => {
         if (!e.speak || voiceFailed) return;
         if (e.offer && !accepted) {
@@ -451,10 +472,6 @@ function createController(ui: UI) {
     },
   };
 }
-
-/** WebGPU's presence never changes while the page is open: nothing to subscribe to. */
-const noSubscribe = () => () => {};
-const hasGpu = () => typeof navigator !== "undefined" && "gpu" in navigator;
 
 export function useVoiceReply(): VoiceReply {
   const gpu = useSyncExternalStore(noSubscribe, hasGpu, () => false);

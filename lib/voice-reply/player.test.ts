@@ -26,6 +26,8 @@ interface FakeSource {
  */
 function makeContext() {
   let ms = 0;
+  // A context that isn't running (iOS's "interrupted", or a suspended one): its clock stands still, timers don't.
+  let frozen = false;
   const sources: FakeSource[] = [];
   const ctx = {
     get currentTime() {
@@ -58,7 +60,7 @@ function makeContext() {
 
   function advance(totalMs: number) {
     for (let done = 0; done < totalMs; done += 10) {
-      ms += 10;
+      if (!frozen) ms += 10;
       jest.advanceTimersByTime(10);
       for (const s of sources) {
         if (s.stopped || s.startedAt === null || !s.buffer || !s.onended) continue;
@@ -71,11 +73,11 @@ function makeContext() {
     }
   }
 
-  return { ctx: ctx as unknown as PlayerContext, sources, advance };
+  return { ctx: ctx as unknown as PlayerContext, sources, advance, freeze: () => void (frozen = true) };
 }
 
 function setup(opts: { stallMs?: number; firstAudioMs?: number } = {}) {
-  const { ctx, sources, advance } = makeContext();
+  const { ctx, sources, advance, freeze } = makeContext();
   const onSentence = jest.fn();
   const onDone = jest.fn();
   const onStall = jest.fn();
@@ -86,7 +88,7 @@ function setup(opts: { stallMs?: number; firstAudioMs?: number } = {}) {
       .filter((s) => s.startedAt !== null)
       .sort((a, b) => a.startedAt! - b.startedAt!)
       .map((s) => s.tag());
-  return { player, sources, advance, onSentence, onDone, onStall, startedOrder };
+  return { player, sources, advance, freeze, onSentence, onDone, onStall, startedOrder };
 }
 
 beforeEach(() => jest.useFakeTimers());
@@ -290,6 +292,56 @@ describe("createReplyPlayer: stalls", () => {
     expect(second.onStall).not.toHaveBeenCalled();
     second.advance(20);
     expect(second.onStall).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createReplyPlayer: an audio clock that stands still", () => {
+  it("gives up when a sentence is playing but the clock hasn't moved for stallMs", () => {
+    const { player, advance, freeze, onStall, onDone } = setup();
+    freeze();
+    player.expect(0);
+    player.play(0, clip(1, 0), RATE);
+    player.finish();
+
+    advance(STALL_MS - 10);
+    expect(onStall).not.toHaveBeenCalled();
+    advance(20);
+    expect(onStall).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("does not give up on a long sentence while the clock is moving", () => {
+    const { player, advance, onStall, onDone } = setup();
+    player.expect(0);
+    player.play(0, clip(STALL_MS / 1000 + 3, 0), RATE);
+    player.finish();
+
+    advance(STALL_MS + 4000);
+    expect(onStall).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops watching the clock once stopped", () => {
+    const { player, advance, freeze, onStall } = setup();
+    freeze();
+    player.expect(0);
+    player.play(0, clip(1, 0), RATE);
+    player.stop();
+
+    advance(STALL_MS * 3);
+    expect(onStall).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("stops watching the clock once the reply is done", () => {
+    const { player, advance, onDone } = setup();
+    player.expect(0);
+    player.play(0, clip(1, 0), RATE);
+    player.finish();
+    advance(1100);
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
 

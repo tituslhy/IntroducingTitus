@@ -74,15 +74,37 @@ export function createReplyPlayer(ctx: PlayerContext, opts: ReplyPlayerOptions):
   let waitStartedAt = 0;
   let waitLimit = 0;
 
+  // While audio is playing, the audio clock must move: a context that isn't running (iOS marks one "interrupted"
+  // when the mic records) keeps its sources "playing" forever and its clock still, so the wait above never starts.
+  let clockTimer: ReturnType<typeof setInterval> | null = null;
+  let clockSeen = 0;
+
   function clearWait() {
     if (waitTimer !== null) clearTimeout(waitTimer);
     waitTimer = null;
+  }
+
+  function unwatchClock() {
+    if (clockTimer !== null) clearInterval(clockTimer);
+    clockTimer = null;
+  }
+
+  function watchClock() {
+    if (clockTimer !== null) return;
+    clockSeen = ctx.currentTime;
+    clockTimer = setInterval(() => {
+      if (stopped || playing === 0) return unwatchClock();
+      const time = ctx.currentTime;
+      if (time <= clockSeen) giveUp();
+      clockSeen = time;
+    }, stallMs);
   }
 
   function giveUp() {
     if (stopped) return;
     stopped = true;
     clearWait();
+    unwatchClock();
     highlightTimers.forEach(clearTimeout);
     highlightTimers.clear();
     pending.clear();
@@ -120,11 +142,13 @@ export function createReplyPlayer(ctx: PlayerContext, opts: ReplyPlayerOptions):
     source.onended = () => {
       if (stopped) return;
       playing -= 1;
+      if (playing === 0) unwatchClock();
       armWait();
       finishIfDone();
     };
     source.start(when);
     sources.push(source);
+    watchClock();
 
     const timer = setTimeout(() => {
       highlightTimers.delete(timer);
@@ -172,6 +196,7 @@ export function createReplyPlayer(ctx: PlayerContext, opts: ReplyPlayerOptions):
     stop() {
       stopped = true;
       clearWait();
+      unwatchClock();
       highlightTimers.forEach(clearTimeout);
       highlightTimers.clear();
       pending.clear();

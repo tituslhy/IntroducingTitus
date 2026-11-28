@@ -104,11 +104,14 @@ jest.mock("@/lib/voice-reply/highlight", () => ({ highlightSentence: jest.fn(), 
 
 class FakeAudioContext {
   static made = 0;
-  state: "suspended" | "running" | "closed" = "suspended";
+  static last: FakeAudioContext | null = null;
+  // "interrupted": what iOS Safari marks a live context when the mic starts capturing.
+  state: "suspended" | "running" | "interrupted" | "closed" = "suspended";
   currentTime = 0;
   destination = {};
   constructor() {
     FakeAudioContext.made += 1;
+    FakeAudioContext.last = this;
   }
   resume = jest.fn(async () => {
     this.state = "running";
@@ -150,6 +153,9 @@ describe("useVoiceReply", () => {
     originalMatchMedia = window.matchMedia;
     setPointer(false);
     FakeAudioContext.made = 0;
+    FakeAudioContext.last = null;
+    // A browser with WebGPU, unless a test says otherwise (the hook's tap-time check).
+    Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
     (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext;
     clock = 1_000_000;
     now = jest.spyOn(Date, "now").mockImplementation(() => clock);
@@ -160,6 +166,7 @@ describe("useVoiceReply", () => {
     window.matchMedia = originalMatchMedia;
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     delete (navigator as unknown as { audioSession?: unknown }).audioSession;
+    delete (navigator as unknown as { gpu?: unknown }).gpu;
     now.mockRestore();
   });
 
@@ -187,7 +194,7 @@ describe("useVoiceReply", () => {
       expect(FakeAudioContext.made).toBe(1);
     });
 
-    it("leaves the audio session and the AudioContext alone while the mic is recording", () => {
+    it("at the mic tap, makes no AudioContext and leaves the audio session on “auto”", () => {
       const session = { type: "auto" };
       Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
       const { result } = renderHook(() => useVoiceReply());
@@ -196,6 +203,92 @@ describe("useVoiceReply", () => {
 
       expect(session.type).toBe("auto");
       expect(FakeAudioContext.made).toBe(0);
+    });
+
+    it("at the next mic tap, after a reply was spoken, hands the audio session back to “auto” for the mic", () => {
+      const session = { type: "auto" };
+      Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime());
+      expect(session.type).toBe("playback");
+
+      act(() => result.current.prime({ recording: true }));
+
+      expect(session.type).toBe("auto");
+    });
+
+    it("at Send, resumes a context iOS marked “interrupted” while the mic recorded", () => {
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime());
+      const ctx = FakeAudioContext.last!;
+      expect(ctx.state).toBe("running");
+      ctx.resume.mockClear();
+
+      // The mic took the audio: iOS interrupts the live context rather than suspending it.
+      ctx.state = "interrupted";
+      act(() => result.current.prime());
+
+      expect(FakeAudioContext.made).toBe(1);
+      expect(ctx.resume).toHaveBeenCalledTimes(1);
+    });
+
+    describe("where the reply can't be spoken, leaves the audio session and the AudioContext alone", () => {
+      let session: { type: string };
+      beforeEach(() => {
+        session = { type: "auto" };
+        Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+      });
+
+      it("no WebGPU", async () => {
+        delete (navigator as unknown as { gpu?: unknown }).gpu;
+        mockSupport.speak = false;
+        const { result } = renderHook(() => useVoiceReply());
+
+        act(() => result.current.prime());
+        await flush();
+        act(() => result.current.prime());
+
+        expect(session.type).toBe("auto");
+        expect(FakeAudioContext.made).toBe(0);
+      });
+
+      it("WebGPU with no adapter, once the browser has been checked", async () => {
+        mockSupport.speak = false;
+        const { result } = renderHook(() => useVoiceReply());
+        act(() => result.current.prime({ recording: true }));
+        await flush();
+
+        act(() => result.current.prime());
+
+        expect(session.type).toBe("auto");
+        expect(FakeAudioContext.made).toBe(0);
+      });
+
+      it("after “Text is fine”", async () => {
+        setPointer(true);
+        const { result } = renderHook(() => useVoiceReply());
+        act(() => result.current.prime({ recording: true }));
+        await flush();
+        act(() => result.current.answerOffer(false));
+
+        act(() => result.current.prime());
+
+        expect(session.type).toBe("auto");
+        expect(FakeAudioContext.made).toBe(0);
+      });
+
+      it("after the voice failed to load", async () => {
+        const { result } = renderHook(() => useVoiceReply());
+        act(() => result.current.prime({ recording: true }));
+        await flush();
+        await act(async () => mockEngine.failToLoad());
+        await flush();
+
+        act(() => result.current.prime());
+
+        expect(session.type).toBe("auto");
+        expect(FakeAudioContext.made).toBe(0);
+      });
     });
 
     it("on a computer without the voice yet, starts the download, listening for progress first", async () => {
