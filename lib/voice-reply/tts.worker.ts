@@ -10,7 +10,7 @@ import "./stream-polyfill";
 import { AutoTokenizer, StyleTextToSpeech2Model, env } from "@huggingface/transformers";
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { KOKORO_DTYPE, KOKORO_MODEL, KOKORO_VOICE, ORT_PATH } from "./config";
-import { dropCancelled, sumProgress, type FileProgress } from "./worker-logic";
+import { dropCancelled, joinAudio, modelProgress, type FileProgress, type LoadEvent } from "./worker-logic";
 
 type Voice = Parameters<KokoroTTS["generate"]>[1] extends infer O ? (O extends { voice?: infer V } ? V : never) : never;
 
@@ -37,10 +37,10 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 function load(): Promise<KokoroTTS> {
   if (!loading) {
     const files: FileProgress = {};
-    const progress_callback = (p: { status: string; file?: string; loaded?: number; total?: number }) => {
-      if (p.status === "progress") {
-        ctx.postMessage({ type: "progress", ...sumProgress(files, p.file ?? "", p.loaded, p.total) });
-      }
+    // The model file only: the small files finish first and would read as 100% (see modelProgress).
+    const progress_callback = (p: LoadEvent) => {
+      const sum = modelProgress(files, p);
+      if (sum) ctx.postMessage({ type: "progress", ...sum });
     };
     // Built by hand rather than KokoroTTS.from_pretrained, to pass session options: ONNX Runtime's "extended" graph
     // fusions merge the patched model's fp32 averages back into fp16 ones, which overflow into NaN on WebGPU.
@@ -81,10 +81,16 @@ async function makeAudio(tts: KokoroTTS, text: string) {
   const splitter = new TextSplitterStream();
   splitter.push(text);
   splitter.close();
-  let raw: Awaited<ReturnType<KokoroTTS["generate"]>> | null = null;
-  for await (const chunk of tts.stream(splitter, { voice: KOKORO_VOICE as Voice })) raw = chunk.audio;
-  if (!raw) throw new Error("Nothing to say.");
-  return raw;
+  // kokoro's own splitter can cut a sentence ours keeps whole (". " before a digit, "?" before lowercase): every
+  // chunk is kept and joined, or only the last part would be spoken.
+  const parts: Float32Array[] = [];
+  let sampleRate = 0;
+  for await (const chunk of tts.stream(splitter, { voice: KOKORO_VOICE as Voice })) {
+    parts.push(chunk.audio.audio as Float32Array);
+    sampleRate = chunk.audio.sampling_rate;
+  }
+  if (parts.length === 0) throw new Error("Nothing to say.");
+  return { audio: joinAudio(parts), sampleRate };
 }
 
 async function drain() {
@@ -94,9 +100,8 @@ async function drain() {
     for (let job = queue.shift(); job; job = queue.shift()) {
       try {
         if (!loading) throw new Error("Load the model first.");
-        const raw = await makeAudio(await loading, job.text);
-        const audio = raw.audio as Float32Array;
-        ctx.postMessage({ type: "audio", id: job.id, audio, sampleRate: raw.sampling_rate }, [audio.buffer]);
+        const { audio, sampleRate } = await makeAudio(await loading, job.text);
+        ctx.postMessage({ type: "audio", id: job.id, audio, sampleRate }, [audio.buffer]);
       } catch (error) {
         ctx.postMessage({ type: "error", id: job.id, message: messageOf(error) });
       }
