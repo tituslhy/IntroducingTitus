@@ -1702,7 +1702,9 @@ export default function CopilotBubble({
               aria-label={mode === "fit" ? "Job description" : "Message"}
               disabled={busy && !boxLive}
               rows={1}
-              className="flex-1 resize-none overflow-y-auto border border-rule bg-paper px-3 py-2 font-mono text-[12.5px] text-ink placeholder:text-ink-faint transition-colors focus:border-amber focus:outline-none disabled:opacity-50"
+              // 16px on touch screens: iPhone Safari zooms the whole page into any text box under 16px when it's
+              // tapped, cutting off Send until the visitor pinches back out.
+              className="flex-1 resize-none overflow-y-auto border border-rule bg-paper px-3 py-2 font-mono text-[12.5px] text-ink placeholder:text-ink-faint transition-colors focus:border-amber focus:outline-none disabled:opacity-50 [@media(pointer:coarse)]:text-[16px]"
               style={{ minHeight: mode === "fit" ? "96px" : "36px", maxHeight: mode === "fit" ? "220px" : "120px" }}
             />
             )}
