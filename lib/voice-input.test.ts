@@ -678,3 +678,38 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
     }
   });
 });
+
+describe("createHearing: a fan lifted after speech is heard as done at any frame spacing", () => {
+  /** The fan's jitter (see the pause tests): frame i of the fan is FAN[i]. */
+  const FAN = [0.06, 0.064, 0.057, 0.062, 0.055, 0.063];
+  const fanFrame = (i: number) => FAN[i % FAN.length];
+  // bumpy() reads t / 50 as the frame count, so passing i * 50 gives the syllable swing for frame i at any spacing.
+  const syllableFrame = (level: number, i: number) => bumpy(level, i * 50);
+  const firstAt = (answers: { t: number; answer: string }[], what: string) => answers.find((a) => a.answer === what)?.t;
+
+  it.each([40, 50, 55, 61, 67, 75, 100, 150])(
+    "frames every %i ms: bumpy speech over a fan, then the fan lifted 30% after speech, is done within END_PAUSE_MS + STEADY_WINDOW_MS + 2 spacings",
+    (spacing) => {
+      const h = createHearing(0);
+      const speechEnd = 3_000;
+      const total = speechEnd + 6_000;
+      const answers: { t: number; answer: ReturnType<typeof h.hear> }[] = [];
+      for (let i = 1; spacing * i <= total; i++) {
+        const t = spacing * i;
+        let level: number;
+        if (t <= 1_000) level = fanFrame(i);
+        else if (t <= speechEnd) level = syllableFrame(0.1, i);
+        else level = fanFrame(i) * (1 + 0.3 * Math.min(1, (t - speechEnd) / 3_000));
+        answers.push({ t, answer: h.hear(level, t) });
+      }
+      expect(h.heard()).toBe(true);
+      expect(answers.filter((a) => a.t <= speechEnd).map((a) => a.answer)).not.toContain("done");
+      const done = firstAt(answers, "done");
+      expect(done).toBeDefined();
+      // The lifted fan still reads as speech for a while (above the pause point), so the pause rule alone would wait.
+      expect(answers.filter((a) => a.t > speechEnd && a.t < done!).map((a) => a.answer)).toContain("speaking");
+      expect(done!).toBeGreaterThan(speechEnd);
+      expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + STEADY_WINDOW_MS + 2 * spacing);
+    },
+  );
+});

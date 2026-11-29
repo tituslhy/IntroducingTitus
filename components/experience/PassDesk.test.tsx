@@ -397,6 +397,90 @@ describe("PassDesk", () => {
     });
   });
 
+  describe("show all after several picks from Ask Titus", () => {
+    const selectedSlugs = () => passes.filter((p) => tab(p.slug).getAttribute("aria-selected") === "true").map((p) => p.slug);
+    const shownSlugs = () => passes.filter((p) => !box(p.slug).hasAttribute("hidden")).map((p) => p.slug);
+    const showIds = (el: Element, ids: string[]) =>
+      act(() => {
+        el.dispatchEvent(new CustomEvent(SHOW_EVENT, { bubbles: true, detail: { ids } }));
+      });
+
+    beforeEach(() => {
+      // Clear any request left by an earlier test.
+      takePendingShow(() => true);
+    });
+
+    it("keeps only the newest of several picked roles when show-all is turned on and then off", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      showIds(box("alpha"), ["role-alpha", "role-beta"]);
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-pressed", "false");
+      expect(toggle()).toHaveTextContent("Show all 3 roles");
+      expect(selectedSlugs()).toEqual(["beta"]);
+      expect(shownSlugs()).toEqual(["beta"]);
+      expect(tab("beta")).toHaveAttribute("aria-selected", "true");
+      expect(tab("alpha")).toHaveAttribute("aria-selected", "false");
+    });
+
+    it("does not change the picked passes when show-all is turned on", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      showIds(box("alpha"), ["role-alpha", "role-beta"]);
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-pressed", "true");
+      expect(selectedSlugs()).toEqual(["alpha", "beta"]);
+      expect(tab("gamma")).toHaveAttribute("aria-selected", "false");
+    });
+
+    it("keeps the newest in list order, not the one named first in the request", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      showIds(box("alpha"), ["role-beta", "role-alpha"]);
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(selectedSlugs()).toEqual(["beta"]);
+      expect(shownSlugs()).toEqual(["beta"]);
+    });
+
+    it("keeps the newest of three picked roles", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      showIds(box("alpha"), ["role-alpha", "role-beta", "role-gamma"]);
+      expect(selectedSlugs()).toEqual(["alpha", "beta", "gamma"]);
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(selectedSlugs()).toEqual(["gamma"]);
+      expect(shownSlugs()).toEqual(["gamma"]);
+    });
+
+    it("leaves a single picked role as it is when show-all is toggled on and off", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      fireEvent.click(tab("alpha"));
+      fireEvent.click(toggle());
+      expect(selectedSlugs()).toEqual(["alpha"]);
+      fireEvent.click(toggle());
+      expect(selectedSlugs()).toEqual(["alpha"]);
+      expect(shownSlugs()).toEqual(["alpha"]);
+      expect(screen.getByRole("tablist")).not.toHaveAttribute("aria-multiselectable");
+    });
+
+    it("leaves the default pick (newest) as it is when toggled on and off", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(selectedSlugs()).toEqual(["gamma"]);
+      expect(shownSlugs()).toEqual(["gamma"]);
+    });
+
+    it("lets the next pick work as usual after toggling off", () => {
+      render(<PassDesk passes={passes} name={NAME} roles={roles} />);
+      showIds(box("alpha"), ["role-alpha", "role-beta"]);
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      fireEvent.click(tab("alpha"));
+      expect(selectedSlugs()).toEqual(["alpha"]);
+      expect(shownSlugs()).toEqual(["alpha"]);
+    });
+  });
+
   describe("an empty desk", () => {
     it("renders the toggle with zero roles, and no role boxes", () => {
       render(<PassDesk passes={[]} name={NAME} roles={[]} />);
