@@ -75,7 +75,11 @@ Everything else (scope, honesty, first person, tools, cards, page moves) is unch
 - **Playback:** an `AudioContext` made and resumed **inside the mic tap** (Safari only lets audio play from a page if
   a tap started it), kept for that reply, scheduling one buffer per sentence. Before it, `navigator.audioSession.type
   = "playback"` (Safari's Audio Session API): otherwise iPhone Safari treats Web Audio as ambient sound and the silent
-  switch mutes it (found on Titus's iPhone in the spike).
+  switch mutes it (found on Titus's iPhone in the spike). As built (final review, 2026-11-28): the audio is readied at
+  **Send**, not the mic tap, and only where the reply can be spoken (WebGPU, not "Text is fine", the voice not
+  failed), so a page that will never play doesn't take the phone's audio. Each mic tap sets the session back to
+  `"auto"` for the recording; Send resumes the context whenever it isn't `"running"` (iOS marks a live one
+  `"interrupted"` while the mic records).
 - **Highlight:** the sentence playing gets a soft amber wash using the CSS Custom Highlight API, without touching the
   rendered markdown. Where the browser lacks it, no highlight; speech still plays.
 
@@ -118,7 +122,8 @@ The first time is designed around that, honestly: the progress shown is the real
 
 Stop speaking and show state 4 when: the model can't load (no WASM, out of memory, download fails); the first
 sentence's audio isn't ready within a few seconds of its text arriving; or, mid-reply, the next sentence isn't ready
-when the last one ends (a gap of more than about 2 s). Exact thresholds are set in the spike on Titus's Mac and
+when the last one ends (a gap of more than about 2 s); or a sentence is "playing" but the audio clock hasn't moved
+for about 2 s (a context the browser stopped). Exact thresholds are set in the spike on Titus's Mac and
 iPhone.
 
 ### Stopping
@@ -129,12 +134,12 @@ drawer lives across pages.
 
 ### Privacy copy (needs Titus's sign-off)
 
-Today's drawer line says "Nothing is stored in your browser." With the voice cached, that is no longer true. Proposed,
-where voice is supported:
+Today's drawer line says "Nothing is stored in your browser." With the voice cached, that is no longer true. Where
+voice is supported:
 
-> Messages go to OpenAI to generate a reply and are logged so I can improve answers. Your messages aren't stored in
-> your browser. Voice clips go to OpenAI to be transcribed; I don't keep them. Spoken replies are made on your device,
-> with a voice downloaded once from Hugging Face and kept in your browser's cache.
+> OpenAI writes the replies (logged to improve them) and transcribes voice clips (I don’t keep them).
+
+Shortened by Titus on 2026-11-28 (too long on a phone); the colophon carries the details (model host, browser cache).
 
 The colophon's Voice section and its guardrail row gain the same facts (spoken replies made on the device; no audio
 sent; the model's host).

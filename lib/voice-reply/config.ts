@@ -12,5 +12,5 @@ export const ORT_PATH = "/voice/ort/";
 export const MODEL_FILE_URL =
   "https://huggingface.co/tituslhy/Kokoro-82M-v1.0-ONNX-webgpu/resolve/main/onnx/model_fp16.onnx";
 
-/** The first-time download, in megabytes (model plus voice file), for the "download the voice?" prompt. */
+/** The first-time download, in megabytes (the model file only), for the "download the voice?" prompt. */
 export const DOWNLOAD_MB = 172;

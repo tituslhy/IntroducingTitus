@@ -1,0 +1,104 @@
+/**
+ * @jest-environment node
+ */
+// The worker run for real, with the model and kokoro-js faked: what reaches the page as progress and audio.
+
+import type { LoadEvent } from "./worker-logic";
+
+type Chunk = { audio: { audio: Float32Array; sampling_rate: number } };
+
+const posted: Array<Record<string, unknown>> = [];
+const scope: { postMessage(m: unknown): void; onmessage: ((e: { data: unknown }) => void) | null } = {
+  postMessage: (m) => void posted.push(m as Record<string, unknown>),
+  onmessage: null,
+};
+
+let modelCallback: ((p: LoadEvent) => void) | null = null;
+let tokenizerCallback: ((p: LoadEvent) => void) | null = null;
+let finishModel: (() => void) | null = null;
+let chunks: Chunk[] = [];
+
+jest.mock("./stream-polyfill", () => ({}));
+jest.mock("@huggingface/transformers", () => ({
+  env: { backends: { onnx: { wasm: {} } }, allowLocalModels: true },
+  StyleTextToSpeech2Model: {
+    from_pretrained: (_id: string, opts: { progress_callback: (p: LoadEvent) => void }) => {
+      modelCallback = opts.progress_callback;
+      return new Promise((resolve) => (finishModel = () => resolve({})));
+    },
+  },
+  AutoTokenizer: {
+    from_pretrained: async (_id: string, opts: { progress_callback: (p: LoadEvent) => void }) => {
+      tokenizerCallback = opts.progress_callback;
+      return {};
+    },
+  },
+}));
+jest.mock("kokoro-js", () => ({
+  TextSplitterStream: class {
+    push() {}
+    close() {}
+  },
+  KokoroTTS: class {
+    async *stream() {
+      for (const chunk of chunks) yield chunk;
+    }
+  },
+}));
+
+const send = (data: unknown) => scope.onmessage!({ data });
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+beforeAll(async () => {
+  (globalThis as unknown as { self: unknown }).self = scope;
+  await import("./tts.worker");
+});
+
+it("reports the model file's progress, not the small files that finish first", async () => {
+  send({ type: "load" });
+  await settle();
+  // config.json and the tokenizer arrive whole before the onnx has started.
+  modelCallback!({ status: "progress", file: "config.json", loaded: 2_000, total: 2_000 });
+  tokenizerCallback!({ status: "progress", file: "tokenizer.json", loaded: 3_000, total: 3_000 });
+  modelCallback!({ status: "progress", file: "onnx/model_fp16.onnx", loaded: 17_200_000, total: 172_000_000 });
+  modelCallback!({ status: "progress", file: "onnx/model_fp16.onnx", loaded: 86_000_000, total: 172_000_000 });
+
+  const fractions = posted
+    .filter((m) => m.type === "progress")
+    .map((m) => (m.loaded as number) / (m.total as number));
+  expect(fractions).toEqual([0.1, 0.5]);
+});
+
+it("is ready once the model and tokenizer are in", async () => {
+  finishModel!();
+  await settle();
+  expect(posted.some((m) => m.type === "ready")).toBe(true);
+});
+
+it("speaks every chunk kokoro splits a sentence into, as one clip", async () => {
+  // kokoro's own splitter breaks "…in 2023. 2 years later…" in two, where ours keeps it whole.
+  chunks = [
+    { audio: { audio: new Float32Array([1, 2, 3]), sampling_rate: 24000 } },
+    { audio: { audio: new Float32Array([4, 5]), sampling_rate: 24000 } },
+  ];
+  finishModel!();
+  posted.length = 0;
+  send({ type: "speak", id: 7, text: "I joined UOB in 2023. 2 years later I led the team." });
+  await settle();
+
+  const audio = posted.find((m) => m.type === "audio")!;
+  expect(audio.id).toBe(7);
+  expect(audio.sampleRate).toBe(24000);
+  expect(Array.from(audio.audio as Float32Array)).toEqual([1, 2, 3, 4, 5]);
+});
+
+it("a sentence kokoro makes nothing of is an error for that sentence", async () => {
+  chunks = [];
+  posted.length = 0;
+  send({ type: "speak", id: 8, text: "…" });
+  await settle();
+
+  expect(posted).toEqual([expect.objectContaining({ type: "error", id: 8 })]);
+});
