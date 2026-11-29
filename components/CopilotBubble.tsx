@@ -43,7 +43,9 @@ import {
   SpeakingStrip,
   SpokenTag,
   ThinkingVoiceLine,
+  LaptopVoiceNote,
   VoiceFallbackLine,
+  useHandheld,
   useVoiceReply,
 } from "@/components/VoiceReply";
 import { appendTranscript } from "@/lib/voice-input";
@@ -283,6 +285,8 @@ export default function CopilotBubble({
   const { cancel: cancelVoice, clearProblem: clearVoiceProblem } = voice;
   // Voice out: a spoken question's reply is read aloud by the voice in the browser (components/VoiceReply.tsx).
   const voiceReply = useVoiceReply();
+  // Spoken replies are for computers: on a phone or tablet the empty drawer says where to hear them.
+  const handheld = useHandheld();
   const {
     prime: primeVoiceReply,
     begin: beginVoiceReply,
@@ -1440,6 +1444,7 @@ export default function CopilotBubble({
                 </li>
                 )}
               </ul>
+              {handheld && voice.supported && <LaptopVoiceNote />}
             </div>
           )}
 

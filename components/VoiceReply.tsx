@@ -167,10 +167,11 @@ function createController(ui: UI) {
     env ??= (async () => {
       const nav = typeof navigator === "undefined" ? undefined : navigator;
       const [speak, cached] = await Promise.all([
-        // Never on an iPhone or iPad: there the voice ran Safari out of memory on long replies and it reloaded the
-        // page (bug-reports/2026-11-29-iphone-safari-refreshes-during-voice-reply.md). Replies are written out, and
-        // the voice is never downloaded. No @webgpu/types here: canSpeak only needs `gpu.requestAdapter`.
-        nav && !isAppleTouchDevice() ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
+        // Computers only: on an iPhone the voice ran Safari out of memory on long replies and it reloaded the page
+        // (bug-reports/2026-11-29-iphone-safari-refreshes-during-voice-reply.md), and other phones and tablets are
+        // untested, so on any of them replies are written out and the voice is never downloaded (isHandheld).
+        // No @webgpu/types here: canSpeak only needs `gpu.requestAdapter`.
+        nav && !isHandheld() ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
         isVoiceCached(typeof caches === "undefined" ? undefined : caches, MODEL_FILE_URL),
       ]);
       // After a crash mid-speech the voice stays off for the visit: replies are written out, as on a failure.
@@ -227,8 +228,8 @@ function createController(ui: UI) {
    * so a page that will never play doesn't take the phone's audio (pausing the visitor's music) for nothing.
    */
   function canPlay(): boolean {
-    // An iPhone or iPad never speaks (see checkEnv): don't take its audio even before the check has answered.
-    if (isAppleTouchDevice()) return false;
+    // A phone or tablet never speaks (see checkEnv): don't take its audio even before the check has answered.
+    if (isHandheld()) return false;
     const device = known ? known.speak : hasGpu();
     return device && !declined && !voiceFailed && !crashedBefore() && engine().state !== "failed";
   }
@@ -621,6 +622,33 @@ export function isAppleTouchDevice(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
+/**
+ * A phone or tablet: an iPhone or iPad, or any device whose main pointer is a finger (a laptop with a touchscreen
+ * still has a fine pointer). Spoken replies are for computers only, so here they are written out.
+ */
+export function isHandheld(): boolean {
+  if (typeof window === "undefined") return false;
+  if (isAppleTouchDevice()) return true;
+  try {
+    return typeof window.matchMedia === "function" && !!window.matchMedia("(pointer: coarse)")?.matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this is a phone or tablet (isHandheld), false on the server; it doesn't change while the page is open. */
+export function useHandheld(): boolean {
+  return useSyncExternalStore(noSubscribe, isHandheld, () => false);
+}
+
+/** In the empty drawer on a phone or tablet, by the mic: where to go to hear the voice. */
+export const LaptopVoiceNote = () => (
+  <p className="mt-3 flex items-center gap-1.5 font-mono text-[10.5px] italic text-ink-soft">
+    <SpeakerIcon className="flex-shrink-0 text-amber" />
+    <span>Want to hear me speak? Ask me out loud on a laptop.</span>
+  </p>
+);
+
 /** Filled buttons flip their background on hover: no colour transition, which would fade through grey. */
 const FILLED_BUTTON =
   "flex flex-shrink-0 items-center gap-1.5 border border-amber bg-amber px-3 py-[7px] font-mono text-[11px] uppercase text-paper hover:border-ink hover:bg-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber max-[640px]:min-h-[44px]";
@@ -759,11 +787,11 @@ export const HearAgainButton = ({ onClick }: { onClick: () => void }) => (
   </button>
 );
 
-/** Under a spoken question's reply when the voice couldn't do it (on an iPhone or iPad it never speaks). */
+/** Under a spoken question's reply when the voice couldn't do it (on a phone or tablet it never speaks). */
 export const VoiceFallbackLine = () => (
   <p role="status" className="mt-2 font-serif text-[13px] italic leading-[1.4] text-[oklch(0.52_0.14_55)]">
-    {isAppleTouchDevice()
-      ? "I can’t speak my replies on an iPhone or iPad yet, so this one’s written out."
+    {isHandheld()
+      ? "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out."
       : "My voice couldn’t keep up on this device, so this one’s written out."}
   </p>
 );
