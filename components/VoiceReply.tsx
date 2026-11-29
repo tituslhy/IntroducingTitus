@@ -169,7 +169,7 @@ function createController(ui: UI) {
       const nav = typeof navigator === "undefined" ? undefined : navigator;
       const [speak, cached] = await Promise.all([
         // Computers only: on an iPhone the voice ran Safari out of memory on long replies and it reloaded the page
-        // (bug-reports/2026-11-29-iphone-safari-refreshes-during-voice-reply.md), and other phones and tablets are
+        // (bug-reports/[Done] 2026-11-29-iphone-safari-refreshes-during-voice-reply.md), and other phones and tablets are
         // untested, so on any of them replies are written out and the voice is never downloaded (isHandheld).
         // No @webgpu/types here: canSpeak only needs `gpu.requestAdapter`.
         nav && !isHandheld() ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
