@@ -1,12 +1,13 @@
 # Drawer plans
 
 Plans for **Ask Titus**, the copilot drawer on every page. Each plan is built one step at a time ("implement drawer
-plan `<file>`"); this page says where each one stands. Last updated 2026-11-28.
+plan `<file>`"); this page says where each one stands. Last updated 2026-11-29.
 
 | Plan | What it's for | Status |
 |---|---|---|
 | [1. Ask Titus becomes a small agent](1.%20ask-titus-agent.md) | A tool loop, answers from my Medium articles, the "How Ask Titus works" page | ✅ Done |
 | [2. Ask Titus beyond text](2.%20ask-titus-beyond-text.md) | Cards in replies, images in, the microphone, voice out | 🟡 Half done |
+| [3. Ask Titus, live voice](3.%20ask-titus-live-voice.md) | A spoken conversation: hands-free turns, cutting in, one round trip, transcription on the device | ⚪ Draft (branch `live-voice`) |
 
 ---
 
@@ -74,7 +75,7 @@ voice out is Kokoro, spoken back only to spoken questions.
 
 ## Also open, outside these plans
 
-- **The computer vision eval question** ("Have you worked on computer vision use cases?"): on the 26 Nov run the reply
-  cited the right article but didn't name Illumina or SMU. The checker was loosened the next day ("SMU", "MITB" or
-  "Singapore Management University" all count) but hasn't been rerun. To check:
-  `npm run eval:writing -- --only "computer vision"` (needs my OpenAI key).
+- **The computer vision eval question**: fixed 2026-11-29 (the record-first rule now covers a field of work, not just
+  a tool); the 29 Nov run scores "used my record" 4/4.
+- **"How do you stand out against other candidates?"** showed an evidence card on the 29 Nov run; the golden set
+  expects none (cards 13/14).
