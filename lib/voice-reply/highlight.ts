@@ -44,6 +44,12 @@ export function highlightSentence(root: HTMLElement | null, shown: string): void
     for (let i = 0; i < data.length; i++) {
       const space = /\s/.test(data[i]);
       if (space && afterSpace) continue;
+      // "my Medium [2]." leaves "my Medium ." once the citation is skipped, but the spoken text has no space
+      // before punctuation (speakable.ts removes it), so drop the space here too.
+      if (/[.,;:!?]/.test(data[i]) && text.endsWith(" ")) {
+        text = text.slice(0, -1);
+        at.pop();
+      }
       text += space ? " " : data[i];
       at.push({ node, offset: i });
       afterSpace = space;

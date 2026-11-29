@@ -560,7 +560,11 @@ body {
 /* Ask Titus speaking a reply: the sentence being read gets the soft amber wash (lib/voice-reply/highlight.ts),
    and the strip's bars move. Reduced motion: the bars stand still (the drawer also leaves the moving class off). */
 ::highlight(voice-reply) {
-  background-color: var(--amber-soft);
+  /* --amber-soft is a hover wash, only ~0.05 lighter than the paper behind a reply, so it barely shows. Amber at
+     22% (the strength of the pulse ring) is about latte-dark: clearly there, with ink text still easy to read.
+     The plain declaration first is the fallback for a browser without color-mix. */
+  background-color: var(--amber-line);
+  background-color: color-mix(in oklch, var(--amber) 22%, transparent);
 }
 .voice-bar {
   transform: scaleY(0.6);

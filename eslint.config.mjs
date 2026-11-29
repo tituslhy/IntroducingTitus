@@ -25,6 +25,7 @@ const eslintConfig = defineConfig([
     'screenshots/**',
     // Local, gitignored spike files (voice models and the runtime's own scripts).
     'public/voice-models/**',
+    'public/voice/**',
   ]),
 ])
 
