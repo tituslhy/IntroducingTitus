@@ -587,6 +587,15 @@ export const ThinkingVoiceLine = ({ download }: { download?: { progress: number;
 
 const BAR_DELAYS_MS = [0, 220, 440, 110, 330];
 
+/**
+ * An iPhone or iPad (iPadOS reports itself as a Mac, but with touch). Their silent switch mutes the voice: the page
+ * can't hear the switch, so the speaking strip says so there.
+ */
+export function isAppleTouchDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
 /** Filled buttons flip their background on hover: no colour transition, which would fade through grey. */
 const FILLED_BUTTON =
   "flex flex-shrink-0 items-center gap-1.5 border border-amber bg-amber px-3 py-[7px] font-mono text-[11px] uppercase text-paper hover:border-ink hover:bg-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber max-[640px]:min-h-[44px]";
@@ -633,6 +642,11 @@ export const SpeakingStrip = ({
           <span aria-hidden="true" className="h-2 w-2 bg-current" />
           <span>Stop</span>
         </button>
+        {isAppleTouchDevice() && (
+          <span className="basis-full pb-0.5 font-mono text-[10.5px] italic text-ink-faint">
+            Can’t hear anything? Turn off silent mode.
+          </span>
+        )}
       </div>
     );
   }

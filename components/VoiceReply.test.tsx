@@ -7,6 +7,7 @@ import {
   SpokenTag,
   ThinkingVoiceLine,
   VoiceFallbackLine,
+  isAppleTouchDevice,
   useVoiceReply,
 } from "./VoiceReply";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
@@ -745,6 +746,39 @@ describe("useVoiceReply", () => {
   });
 });
 
+/** Pretend to be a given browser. Own properties on `navigator` shadow the real getters; `restoreNavigator` removes them. */
+function fakeNavigator(userAgent: string, maxTouchPoints: number) {
+  Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
+  Object.defineProperty(navigator, "maxTouchPoints", { value: maxTouchPoints, configurable: true });
+}
+
+function restoreNavigator() {
+  delete (navigator as { userAgent?: string }).userAgent;
+  delete (navigator as { maxTouchPoints?: number }).maxTouchPoints;
+}
+
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+const IPAD_UA = "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15";
+const WINDOWS_CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+
+describe("isAppleTouchDevice", () => {
+  afterEach(restoreNavigator);
+
+  it.each([
+    ["an iPhone", IPHONE_UA, 5, true],
+    ["an iPad", IPAD_UA, 5, true],
+    ["an iPad that says Macintosh but has touch (iPadOS)", MAC_UA, 5, true],
+    ["a Mac with no touch screen", MAC_UA, 0, false],
+    ["desktop Chrome on Windows", WINDOWS_CHROME_UA, 0, false],
+    ["Android", ANDROID_UA, 5, false],
+  ])("%s", (_name, userAgent, maxTouchPoints, expected) => {
+    fakeNavigator(userAgent, maxTouchPoints);
+    expect(isAppleTouchDevice()).toBe(expected);
+  });
+});
+
 describe("the voice pieces", () => {
   it("SpokenTag reads “spoken”", () => {
     render(<SpokenTag />);
@@ -812,6 +846,29 @@ describe("the voice pieces", () => {
       fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
       expect(onHear).toHaveBeenCalled();
       expect(onDismiss).toHaveBeenCalled();
+    });
+
+    describe("the silent-mode hint", () => {
+      const HINT = "Can’t hear anything? Turn off silent mode.";
+      afterEach(restoreNavigator);
+
+      it("speaking on an iPhone: shows the hint", () => {
+        fakeNavigator(IPHONE_UA, 5);
+        render(<SpeakingStrip {...props} phase="speaking" />);
+        expect(screen.getByText(HINT)).toBeInTheDocument();
+      });
+
+      it("speaking on a desktop: no hint", () => {
+        fakeNavigator(WINDOWS_CHROME_UA, 0);
+        render(<SpeakingStrip {...props} phase="speaking" />);
+        expect(screen.queryByText(HINT)).toBeNull();
+      });
+
+      it.each(["loading", "late"] as const)("%s on an iPhone: no hint", (phase) => {
+        fakeNavigator(IPHONE_UA, 5);
+        render(<SpeakingStrip {...props} phase={phase} />);
+        expect(screen.queryByText(HINT)).toBeNull();
+      });
     });
   });
 
