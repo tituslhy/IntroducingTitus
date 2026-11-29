@@ -292,9 +292,12 @@ export default function CopilotBubble({
     justRead: dropVoiceReply,
     noteInteraction: noteVoiceInteraction,
   } = voiceReply;
-  // A new question makes the late strip ("My voice is ready.") stale; "hear again" on a reply already read stays.
-  const voiceLateRef = useRef(false);
-  voiceLateRef.current = voiceReply.status?.phase === "late";
+  // A new question makes an earlier spoken reply's voice stale: the late strip ("My voice is ready."), or a reply still
+  // waiting on the download or the offer, which would otherwise turn into a late strip during the new question.
+  // "Hear again" on a reply already read stays.
+  const voiceStaleRef = useRef(false);
+  const voicePhaseNow = voiceReply.status?.phase;
+  voiceStaleRef.current = voicePhaseNow === "late" || voicePhaseNow === "loading" || voicePhaseNow === "offer";
   // The privacy line's voice wording, once shown, stays for the visit: a failed load can leave the model in the
   // browser's cache, so "Nothing is stored in your browser" must never come back.
   const [voicePrivacy, setVoicePrivacy] = useState(false);
@@ -723,7 +726,7 @@ export default function CopilotBubble({
     // Sending stops a reply being read out. Only the box's own words can be spoken: a starter prompt, an "Ask about
     // X" pill or a card's question never is.
     stopVoiceReply();
-    if (voiceLateRef.current) dropVoiceReply();
+    if (voiceStaleRef.current) dropVoiceReply();
     const spoken = textOverride === undefined && spokenDraftRef.current;
     spokenDraftRef.current = false;
 
@@ -1071,6 +1074,7 @@ export default function CopilotBubble({
     if (!jd || busy) return;
     tourStopRef.current();
     stopVoiceReply();
+    if (voiceStaleRef.current) dropVoiceReply();
     if (jd.length < MIN_JD_CHARS) {
       setFitNotice(FIT_ERRORS.job_description_too_short);
       return;

@@ -7084,6 +7084,74 @@ describe("CopilotBubble: voice reply", () => {
       expect(screen.queryByText("My voice is ready.")).toBeNull();
     });
 
+    it("first visit, the voice still loading when the reply finishes: a typed question drops it, so no late strip or speech when the voice arrives", async () => {
+      const user = await openDrawer();
+      await speakIntoBox();
+      await sendSpoken(user);
+      await screen.findByText("I started in supply chain. Then data science.");
+      chatReplies.push(createStreamingResponse([deltaLine("A typed answer.")]));
+      expect(screen.getByText(/Getting my voice ready/)).toBeInTheDocument();
+
+      await user.type(box()!, "Something else{Enter}");
+      await screen.findByText("A typed answer.");
+      expect(screen.queryByText(/Getting my voice ready/)).toBeNull();
+
+      await act(async () => engine().becomeReady());
+      await flush();
+
+      expect(screen.queryByText("My voice is ready.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Hear this reply" })).toBeNull();
+      expect(engine().speak).not.toHaveBeenCalled();
+      expect(strip()).toBeNull();
+    });
+
+    it("first visit, the voice still loading when the reply finishes: a job description sent for a fit brief drops it too", async () => {
+      const JD =
+        "Staff GenAI Engineer at Acme. Build production RAG and multi-agent platforms on Kubernetes. Lead a small team.";
+      const BRIEF = {
+        roleTitle: "Staff GenAI Engineer",
+        company: "Acme",
+        verdict: "Strongest on production retrieval.",
+        requirements: [{ requirement: "Production RAG", fit: "strong", evidence: "I built it.", targets: [] }],
+      };
+      const chatFetch = global.fetch as jest.Mock;
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+        url === "/api/fit"
+          ? ({ ok: true, status: 200, json: async () => ({ brief: BRIEF }) } as unknown as Response)
+          : chatFetch(url, init)
+      ) as unknown as typeof fetch;
+      const user = await openDrawer();
+      await speakIntoBox();
+      await sendSpoken(user);
+      await screen.findByText("I started in supply chain. Then data science.");
+
+      await user.click(screen.getByRole("button", { name: /i'm hiring/i }));
+      fireEvent.change(screen.getByRole("textbox", { name: /job description/i }), { target: { value: JD } });
+      await user.click(screen.getByRole("button", { name: /check fit/i }));
+      await screen.findByRole("region", { name: /fit brief for staff genai engineer at acme/i });
+
+      await act(async () => engine().becomeReady());
+      await flush();
+
+      expect(screen.queryByText("My voice is ready.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Hear this reply" })).toBeNull();
+      expect(engine().speak).not.toHaveBeenCalled();
+    });
+
+    it("a reply already read (done): “hear again” stays after a typed question", async () => {
+      const user = await voiceReady();
+      await sendSpoken(user);
+      const reply = (await screen.findByText("I started in supply chain. Then data science.")).closest("article")!;
+      act(() => player().opts.onDone());
+      expect(within(reply).getByRole("button", { name: "hear again" })).toBeInTheDocument();
+      chatReplies.push(createStreamingResponse([deltaLine("A typed answer.")]));
+
+      await user.type(box()!, "Something else{Enter}");
+      await screen.findByText("A typed answer.");
+
+      expect(within(reply).getByRole("button", { name: "hear again" })).toBeInTheDocument();
+    });
+
     it("a stream error while the voice downloads: no strip, and nothing appears when the voice arrives", async () => {
       chatReplies.push(createStreamingResponse([deltaLine("I started in supply chain. Then"), `{"type":"error","code":"ERR_RATE_LIMIT"}\n`]));
       const user = await openDrawer();

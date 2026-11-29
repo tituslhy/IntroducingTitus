@@ -348,7 +348,9 @@ function createController(ui: UI) {
     const state = engine().state;
     if (!e.speak || voiceFailed || state === "failed") return setMode("failed", "failed");
     if (declined) return setMode("idle", null);
-    if (state === "ready") return startSpeaking();
+    // Through onReady, like a finished download: a reply stopped while the browser was checked (the drawer closed)
+    // waits for "Hear this reply" rather than starting by itself.
+    if (state === "ready") return onReady();
     if (e.offer && !accepted) {
       offerOpen = true;
       return setMode("offer", null);

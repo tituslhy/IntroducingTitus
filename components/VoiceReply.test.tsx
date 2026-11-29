@@ -87,6 +87,8 @@ class FakePlayer {
 let mockEngine: FakeEngine;
 let mockPlayers: FakePlayer[];
 let mockSupport: { speak: boolean; cached: boolean };
+/** When set, the browser check (canSpeak) waits for it: a test holds the check pending, then opens the gate. */
+let mockEnvGate: Promise<void> | null = null;
 
 jest.mock("@/lib/voice-reply/engine", () => ({ getVoiceEngine: () => mockEngine }));
 jest.mock("@/lib/voice-reply/player", () => ({
@@ -98,7 +100,10 @@ jest.mock("@/lib/voice-reply/player", () => ({
 }));
 jest.mock("@/lib/voice-reply/support", () => ({
   ...jest.requireActual("@/lib/voice-reply/support"),
-  canSpeak: async () => mockSupport.speak,
+  canSpeak: async () => {
+    await mockEnvGate;
+    return mockSupport.speak;
+  },
   isVoiceCached: async () => mockSupport.cached,
 }));
 jest.mock("@/lib/voice-reply/highlight", () => ({ highlightSentence: jest.fn(), clearHighlight: jest.fn() }));
@@ -151,6 +156,7 @@ describe("useVoiceReply", () => {
     mockEngine = new FakeEngine();
     mockPlayers = [];
     mockSupport = { speak: true, cached: false };
+    mockEnvGate = null;
     originalMatchMedia = window.matchMedia;
     setPointer(false);
     FakeAudioContext.made = 0;
@@ -719,6 +725,46 @@ describe("useVoiceReply", () => {
       act(() => result.current.begin("reply-2"));
 
       expect(mockEngine.cancelAll).toHaveBeenCalled();
+    });
+
+    describe("the voice already loaded, the browser check still pending", () => {
+      /** Holds the browser check open; call the returned function to let it answer. */
+      function holdBrowserCheck() {
+        let open!: () => void;
+        mockEnvGate = new Promise<void>((resolve) => (open = resolve));
+        return open;
+      }
+
+      it("stopped (the drawer closed) meanwhile: when the check resolves, nothing is spoken and the late strip shows", async () => {
+        mockEngine.state = "ready";
+        const openCheck = holdBrowserCheck();
+        const { result } = renderHook(() => useVoiceReply());
+        act(() => result.current.begin(KEY));
+        await flush();
+        act(() => result.current.stop());
+
+        openCheck();
+        await flush();
+
+        expect(lastPhase(result)).toBe("late");
+        expect(mockEngine.speak).not.toHaveBeenCalled();
+        expect(mockPlayers).toHaveLength(0);
+      });
+
+      it("not stopped: when the check resolves, the reply starts speaking straight away", async () => {
+        mockEngine.state = "ready";
+        const openCheck = holdBrowserCheck();
+        const { result } = renderHook(() => useVoiceReply());
+        act(() => result.current.begin(KEY));
+        await flush();
+        act(() => result.current.feed("One here. Two"));
+
+        openCheck();
+        await flush();
+
+        expect(lastPhase(result)).toBe("speaking");
+        expect(mockEngine.texts()).toEqual(["One here."]);
+      });
     });
 
     it("a second spoken question during speech stops the first; the first's late audio never plays", async () => {
