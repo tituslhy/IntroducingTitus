@@ -43,6 +43,7 @@
       ],
       "defaultMode": "acceptEdits"
     },
+    "enableWorkflows": true,
     "sandbox": {
       "enabled": true,
       "autoAllowBashIfSandboxed": true,
