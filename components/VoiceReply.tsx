@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DOWNLOAD_MB, MODEL_FILE_URL } from "@/lib/voice-reply/config";
 import { clearSpeaking, markSpeaking, tabStorage, voiceOffAfterCrash } from "@/lib/voice-reply/crash-guard";
+import { debugFlags, voiceLog } from "@/lib/voice-reply/debug";
 import { getVoiceEngine, type SpokenAudio } from "@/lib/voice-reply/engine";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import { createReplyPlayer, type PlayerContext, type ReplyPlayer } from "@/lib/voice-reply/player";
@@ -151,6 +152,15 @@ function createController(ui: UI) {
   let declined = false;
 
   const engine = () => getVoiceEngine();
+  // TEMPORARY diagnostics (lib/voice-reply/debug.ts): off unless the page was opened with ?voicedebug.
+  const dbg = () => debugFlags();
+  let debugHooked = false;
+  function hookDebug() {
+    if (debugHooked || !dbg().on) return;
+    debugHooked = true;
+    engine().onDebug((ev, d) => voiceLog(ev, d));
+  }
+  const ctxInfo = () => ({ ctxState: ctx?.state ?? null, ctxRate: ctx?.sampleRate ?? null, ctxTime: ctx ? Math.round(ctx.currentTime * 1000) : null });
 
   function publish() {
     if (offerOpen) ui.view({ key: reply?.key ?? "", phase: "offer", firstTime: false });
@@ -196,10 +206,17 @@ function createController(ui: UI) {
         maxFraction = fraction;
         ui.progress(fraction);
       });
+      hookDebug();
+      const began = Date.now();
+      voiceLog("load-start");
       loading = e.load();
       loading.then(
-        () => ui.progress(1),
         () => {
+          voiceLog("load-ready", { ms: Date.now() - began });
+          ui.progress(1);
+        },
+        () => {
+          voiceLog("load-fail", { ms: Date.now() - began });
           voiceFailed = true;
           ui.noVoice();
         }
@@ -212,6 +229,8 @@ function createController(ui: UI) {
   function setSession(type: "auto" | "playback") {
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (!session) return;
+    if (dbg().nosession) return voiceLog("session-skip", { type });
+    voiceLog("session", { from: session.type, to: type });
     try {
       session.type = type;
     } catch {
@@ -237,7 +256,14 @@ function createController(ui: UI) {
   function primeAudio() {
     setSession("playback");
     try {
-      if (!ctx || ctx.state === "closed") ctx = new AudioContext();
+      if (!ctx || ctx.state === "closed") {
+        ctx = new AudioContext();
+        if (dbg().on) {
+          const made = ctx;
+          made.addEventListener("statechange", () => voiceLog("ctx-state", { state: made.state }));
+        }
+      }
+      voiceLog("prime-audio", ctxInfo());
       if (ctx.state !== "running") void ctx.resume().catch(() => {});
     } catch {
       ctx = null;
@@ -246,6 +272,7 @@ function createController(ui: UI) {
 
   /** Stops whatever is playing and drops everything queued, so nothing from before can play. */
   function halt() {
+    voiceLog("halt", { playing: player !== null });
     gen += 1;
     if (player) {
       player.stop();
@@ -258,6 +285,7 @@ function createController(ui: UI) {
   }
 
   function fail() {
+    voiceLog("fail", { playing: player !== null });
     if (player) {
       player.stop();
       player = null;
@@ -273,17 +301,26 @@ function createController(ui: UI) {
     p.expect(s.index);
     const kept = r.audio.get(s.index);
     if (kept) {
+      voiceLog("play", { i: s.index, kept: true, samples: kept.audio.length, ...ctxInfo() });
       p.play(s.index, kept.audio, kept.sampleRate);
       return;
     }
-    const { audio } = engine().speak(s.spoken);
+    const sentAt = Date.now();
+    voiceLog("tts-send", { i: s.index, chars: s.spoken.length });
+    const { audio } = engine().speak(s.spoken, { max: dbg().short ? 60 : undefined, debug: dbg().on });
     audio.then(
       (made) => {
+        voiceLog("tts-audio", { i: s.index, ms: Date.now() - sentAt, samples: made.audio.length, rate: made.sampleRate, current: reply === r && player === p });
         if (reply !== r) return;
         r.audio.set(s.index, made);
-        if (player === p) p.play(s.index, made.audio, made.sampleRate);
+        if (player === p) {
+          voiceLog("play", { i: s.index, ...ctxInfo() });
+          p.play(s.index, made.audio, made.sampleRate);
+          voiceLog("played", { i: s.index, ...ctxInfo() });
+        }
       },
       (error: Error) => {
+        voiceLog("tts-error", { i: s.index, abort: error?.name === ABORT, msg: String(error?.message ?? "") });
         // A cancelled sentence (stop, a new question) is expected; anything else means the voice gave out.
         if (player !== p || error?.name === ABORT) return;
         fail();
@@ -322,9 +359,13 @@ function createController(ui: UI) {
     const p = createReplyPlayer(ctx as unknown as PlayerContext, {
       onSentence: (index) => {
         if (player !== p) return;
+        voiceLog("sentence", { i: index, hl: !dbg().nohl, ...ctxInfo() });
+        if (dbg().nohl) return;
         highlightSentence(document.getElementById(`copilot-msg-${r.key}`), r.shown[index] ?? "");
+        voiceLog("hl-done", { i: index });
       },
       onDone: () => {
+        voiceLog("done", { current: player === p });
         if (player !== p) return;
         p.stop();
         player = null;
@@ -333,6 +374,7 @@ function createController(ui: UI) {
         setMode("done", "done");
       },
       onStall: () => {
+        voiceLog("stall", { current: player === p, ...ctxInfo() });
         if (player !== p) return;
         fail();
       },
@@ -341,6 +383,7 @@ function createController(ui: UI) {
     r.sent = 0;
     // Wiped when it stops (halt, fail, done) or the page closes normally (pagehide): left behind only by a crash.
     markSpeaking(tabStorage());
+    voiceLog("speak-start", { finished: r.finished, ...ctxInfo() });
     setMode("speaking", "speaking");
     flush(r.finished);
   }
@@ -359,6 +402,7 @@ function createController(ui: UI) {
   function decide(e: Env) {
     if (!reply) return;
     const state = engine().state;
+    voiceLog("decide", { speak: e.speak, cached: e.cached, offer: e.offer, state, voiceFailed, crashed: crashedBefore() });
     if (!e.speak || voiceFailed || state === "failed") return setMode("failed", "failed");
     if (declined) return setMode("idle", null);
     // Through onReady, like a finished download: a reply stopped while the browser was checked (the drawer closed)
@@ -379,6 +423,7 @@ function createController(ui: UI) {
 
   return {
     prime(opts?: { recording?: boolean }) {
+      voiceLog("prime", { recording: !!opts?.recording });
       // At the mic tap the session goes back to "auto": a "playback" one, left from the last reply, could cost the
       // mic. At Send, the audio is readied only where the reply can be spoken.
       if (opts?.recording) setSession("auto");
@@ -397,6 +442,7 @@ function createController(ui: UI) {
     },
 
     begin(key: string) {
+      voiceLog("begin");
       halt();
       reply = {
         key,
@@ -426,6 +472,7 @@ function createController(ui: UI) {
     finish(markdown: string) {
       const r = reply;
       if (!r || r.finished) return;
+      voiceLog("reply-finished", { chars: markdown.length, mode });
       r.markdown = markdown;
       r.finished = true;
       r.finishedAt = Date.now();
@@ -507,6 +554,7 @@ export function useVoiceReply(): VoiceReply {
   useEffect(() => () => ctl.dispose(), [ctl]);
   // A reload or a link away while speaking is not a crash: wipe the mark (lib/voice-reply/crash-guard).
   useEffect(() => {
+    debugFlags(); // TEMPORARY: with ?voicedebug, the page's first beacon goes out as it loads
     const onHide = () => clearSpeaking(tabStorage());
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
