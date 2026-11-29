@@ -2004,11 +2004,15 @@ describe("CopilotBubble", () => {
     const TARGETS = [
       { id: "role-illumina", label: "Illumina, 2023", path: "/experience", page: "Experience", names: ["Illumina"] },
       { id: "edu-smu", label: "SMU, 2021", path: "/education", page: "Education", names: ["Singapore Management University", "SMU"] },
+      { id: "edu-nus", label: "NUS, 2016", path: "/education", page: "Education", names: ["National University of Singapore", "NUS"] },
       { id: "role-uob", label: "United Overseas Bank, 2025", path: "/experience", page: "Experience", names: ["United Overseas Bank", "UOB"] },
     ];
-    // The model sent the actions as Illumina, SMU, UOB; the reply itself names UOB, then SMU, then Illumina.
-    const ARRIVAL = ["Experience · Illumina, 2023", "Education · SMU, 2021", "Experience · United Overseas Bank, 2025"];
-    const TEXT_ORDER = ["Experience · United Overseas Bank, 2025", "Education · SMU, 2021", "Experience · Illumina, 2023"];
+    const ILLUMINA_ROLE = TARGETS[0];
+    const UOB_ROLE = TARGETS[3];
+    // The model sent the actions as SMU, Illumina, UOB. Roles on one page share one pill, so the pills are the
+    // joined Experience pill and SMU; the reply names UOB first, so the Experience pill comes first.
+    const ARRIVAL = ["Education · SMU, 2021", "Experience · Illumina, 2023 & United Overseas Bank, 2025"];
+    const TEXT_ORDER = ["Experience · Illumina, 2023 & United Overseas Bank, 2025", "Education · SMU, 2021"];
     const REPLY_PART_1 = "I did the bank work at UOB first, then my master's at SMU, ";
     const REPLY_PART_2 = "and the Illumina work last.";
 
@@ -2052,8 +2056,8 @@ describe("CopilotBubble", () => {
     it("lists the pills in the order the finished reply names them, not the order the actions arrived", async () => {
       (global.fetch as jest.Mock).mockResolvedValue(
         createStreamingResponse([
-          actionLine("role-illumina"),
           actionLine("edu-smu"),
+          actionLine("role-illumina"),
           actionLine("role-uob"),
           deltaLine(REPLY_PART_1),
           deltaLine(REPLY_PART_2),
@@ -2062,13 +2066,14 @@ describe("CopilotBubble", () => {
       await openDrawer();
 
       await waitFor(() => expect(pillLabels()).toEqual(TEXT_ORDER));
+      expect(pillLabels()).not.toEqual(ARRIVAL);
       expect(screen.getByText(/the Illumina work last/)).toBeInTheDocument();
     });
 
     it("shows no pills while the reply is still streaming, then the text order once it closes", async () => {
       const { response, release } = scriptedResponse([
-        actionLine("role-illumina"),
         actionLine("edu-smu"),
+        actionLine("role-illumina"),
         actionLine("role-uob"),
         deltaLine(REPLY_PART_1),
         deltaLine(REPLY_PART_2),
@@ -2092,8 +2097,8 @@ describe("CopilotBubble", () => {
       (global.fetch as jest.Mock)
         .mockResolvedValueOnce(
           createStreamingResponse([
-            actionLine("role-illumina"),
             actionLine("edu-smu"),
+            actionLine("role-illumina"),
             actionLine("role-uob"),
             deltaLine(REPLY_PART_1),
             deltaLine(REPLY_PART_2),
@@ -2108,6 +2113,66 @@ describe("CopilotBubble", () => {
 
       expect(pillLabels()).toEqual(TEXT_ORDER);
       await act(async () => later.release());
+    });
+
+    it("lists two roles the reply names as one pill, not one pill each", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("role-illumina"), actionLine("role-uob"), deltaLine("Both were at UOB and Illumina.")])
+      );
+      await openDrawer();
+
+      await waitFor(() => expect(screen.getByText("Both were at UOB and Illumina.")).toBeInTheDocument());
+      const experience = screen.getAllByRole("button", { name: /^Experience · / });
+      expect(experience).toHaveLength(1);
+      expect(experience[0]).toHaveAccessibleName("Experience · Illumina, 2023 & United Overseas Bank, 2025");
+      expect(screen.queryByRole("button", { name: "Experience · Illumina, 2023" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Experience · United Overseas Bank, 2025" })).not.toBeInTheDocument();
+    });
+
+    it("keeps separate pills for places that are not roles in the order the text names them", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("edu-smu"), actionLine("edu-nus"), deltaLine("I started at NUS, then did my master's at SMU.")])
+      );
+      await openDrawer();
+
+      await waitFor(() => expect(pillLabels()).toEqual(["Education · NUS, 2016", "Education · SMU, 2021"]));
+    });
+
+    it("moves the page once, to the Experience list, when two of its roles arrive on a wide screen", async () => {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: query === SIDE_BY_SIDE,
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(() => true),
+      }));
+      window.history.replaceState({}, "", "/experience");
+      mockPathname = "/experience";
+      const list = placeAt(document.createElement("div"), 400);
+      list.id = "experience-roles";
+      const illumina = document.createElement("article");
+      illumina.id = "role-illumina";
+      const uob = document.createElement("article");
+      uob.id = "role-uob";
+      list.append(illumina, uob);
+      document.body.append(list);
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("role-illumina"), actionLine("role-uob"), deltaLine("Both are on this page.")])
+      );
+      render(<CopilotBubble targets={[ILLUMINA_ROLE, UOB_ROLE]} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: /open ask titus/i }));
+      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Illumina and UOB?{Enter}");
+
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+      await letPageSettle();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 384, behavior: "smooth" });
+      expect(mockPush).not.toHaveBeenCalled();
+      list.remove();
     });
   });
 

@@ -25,13 +25,20 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
  */
 export function voiceOffAfterCrash(store: Store | null | undefined): boolean {
   if (!store) return false;
+  let mark: string | null;
   try {
-    const mark = store.getItem(CRASH_KEY);
-    if (mark === SPEAKING) store.setItem(CRASH_KEY, OFF);
-    return mark === SPEAKING || mark === OFF;
+    mark = store.getItem(CRASH_KEY);
   } catch {
     return false;
   }
+  if (mark === SPEAKING) {
+    try {
+      store.setItem(CRASH_KEY, OFF);
+    } catch {
+      // Couldn't keep it as "off": the crash is still seen, so the voice stays off for this page.
+    }
+  }
+  return mark === SPEAKING || mark === OFF;
 }
 
 /** The voice has started speaking: leave the mark. Never overwrites "off". */

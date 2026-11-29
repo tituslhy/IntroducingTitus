@@ -1,7 +1,9 @@
 import {
+  MAX_PIECE_CHARS,
   dropCancelled,
   joinAudio,
   modelProgress,
+  splitForVoice,
   sumProgress,
   type FileProgress,
 } from "@/lib/voice-reply/worker-logic";
@@ -106,5 +108,114 @@ describe("joinAudio", () => {
 
   it("is empty for no chunks", () => {
     expect(joinAudio([])).toHaveLength(0);
+  });
+});
+
+describe("splitForVoice", () => {
+  it("keeps the piece length at 160 characters", () => {
+    expect(MAX_PIECE_CHARS).toBe(160);
+  });
+
+  it("returns a sentence that fits as one piece, trimmed", () => {
+    expect(splitForVoice("  I built the pipeline at Illumina.  ")).toEqual(["I built the pipeline at Illumina."]);
+  });
+
+  it("returns no pieces for an empty or blank sentence", () => {
+    expect(splitForVoice("")).toEqual([]);
+    expect(splitForVoice("   \n\t ")).toEqual([]);
+  });
+
+  it("keeps a sentence of exactly the longest piece whole, and splits one character longer", () => {
+    expect(splitForVoice("a".repeat(MAX_PIECE_CHARS))).toEqual(["a".repeat(MAX_PIECE_CHARS)]);
+    expect(splitForVoice("a".repeat(MAX_PIECE_CHARS + 1))).toEqual(["a".repeat(MAX_PIECE_CHARS), "a"]);
+  });
+
+  it("cuts a long sentence after a comma that fits, rather than at a later space", () => {
+    const first = "A".repeat(100) + ",";
+    const second = "b ".repeat(50).trim();
+    expect(splitForVoice(`${"A".repeat(100)}, ${"b ".repeat(50)}`)).toEqual([first, second]);
+  });
+
+  it("cuts after a semicolon, colon or closing bracket that is followed by a space", () => {
+    for (const mark of [";", ":", ")"]) {
+      const pieces = splitForVoice(`${"A".repeat(100)}${mark} ${"b ".repeat(50)}`);
+      expect(pieces[0]).toBe(`${"A".repeat(100)}${mark}`);
+    }
+  });
+
+  it("does not cut at a comma with no space after it (a number such as 1,000 stays whole)", () => {
+    const text = "word,".repeat(40).trim();
+    expect(splitForVoice(text)).toEqual([text.slice(0, MAX_PIECE_CHARS), text.slice(MAX_PIECE_CHARS)]);
+  });
+
+  it("ignores a comma in the first third of a piece, and cuts at a later space instead", () => {
+    const pieces = splitForVoice(`A, ${"bb ".repeat(70).trim()}`);
+    expect(pieces[0]).not.toBe("A,");
+    expect(pieces[0].length).toBeGreaterThan(Math.floor(MAX_PIECE_CHARS / 3));
+    expect(pieces[0].length).toBeLessThanOrEqual(MAX_PIECE_CHARS);
+    expect(pieces.length).toBeGreaterThan(1);
+  });
+
+  it.each(["—", "–", "-"])("cuts before a %s dash when no clause break fits", (dash) => {
+    const pieces = splitForVoice(`${"a".repeat(100)} ${dash} ${"b ".repeat(40).trim()}`);
+    expect(pieces[0]).toBe("a".repeat(100));
+    expect(pieces[1].startsWith(`${dash} `)).toBe(true);
+  });
+
+  it("prefers a clause break over a dash that also fits", () => {
+    const pieces = splitForVoice(`${"a".repeat(60)}, ${"b".repeat(40)} — ${"c ".repeat(30).trim()}`);
+    expect(pieces[0]).toBe(`${"a".repeat(60)},`);
+  });
+
+  it("falls back to the last space that fits when there is no clause break or dash", () => {
+    const text = "word ".repeat(40).trim();
+    const pieces = splitForVoice(text);
+    expect(pieces.length).toBeGreaterThan(1);
+    for (const piece of pieces) {
+      expect(piece.length).toBeLessThanOrEqual(MAX_PIECE_CHARS);
+      expect(piece.split(" ").every((w) => w === "word")).toBe(true);
+    }
+    expect(pieces[0].length).toBeGreaterThan(Math.floor(MAX_PIECE_CHARS / 3));
+  });
+
+  it("cuts one unbroken word at the longest piece length, leaving no word out", () => {
+    const word = "x".repeat(400);
+    const pieces = splitForVoice(word);
+    expect(pieces.map((p) => p.length)).toEqual([160, 160, 80]);
+    expect(pieces.join("")).toBe(word);
+  });
+
+  it("respects a shorter maximum when one is given", () => {
+    expect(splitForVoice("one two three four five six", 10)).toEqual(["one two", "three four", "five six"]);
+  });
+
+  it("returns a sentence within a shorter maximum whole", () => {
+    expect(splitForVoice("one two", 10)).toEqual(["one two"]);
+  });
+
+  it("gives pieces that are never empty and never longer than the maximum, for a long mixed sentence", () => {
+    const parts = ["alpha", "beta,", "gamma;", "delta", "—", "epsilon:", "zeta)", "eta", "theta.", "iota", "kappa", "-"];
+    const words = Array.from({ length: 300 }, (_, i) => parts[(i * 7) % parts.length]);
+    const text = words.join(" ");
+    const pieces = splitForVoice(text);
+    expect(pieces.length).toBeGreaterThan(5);
+    for (const piece of pieces) {
+      expect(piece.length).toBeGreaterThan(0);
+      expect(piece.length).toBeLessThanOrEqual(MAX_PIECE_CHARS);
+      expect(piece).toBe(piece.trim());
+    }
+  });
+
+  it("says every word, in order, when joined with single spaces", () => {
+    const parts = ["alpha", "beta,", "gamma;", "delta", "—", "epsilon:", "zeta)", "eta", "theta.", "iota", "kappa", "-"];
+    const words = Array.from({ length: 300 }, (_, i) => parts[(i * 5) % parts.length]);
+    const text = words.join("  ");
+    expect(splitForVoice(text).join(" ").split(/\s+/)).toEqual(text.split(/\s+/));
+  });
+
+  it("keeps the words in order for a sentence with newlines and runs of spaces", () => {
+    const text = `${"first  part,\n".repeat(20)}${"second   half ".repeat(20)}`;
+    const pieces = splitForVoice(text);
+    expect(pieces.join(" ").split(/\s+/)).toEqual(text.trim().split(/\s+/));
   });
 });

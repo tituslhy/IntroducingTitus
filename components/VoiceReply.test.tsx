@@ -790,6 +790,163 @@ describe("useVoiceReply", () => {
       expect(result.current.status?.key).toBe("reply-2");
     });
   });
+
+  describe("the crash guard: a page that died while speaking", () => {
+    const MARK = "titus-voice";
+    const marked = () => window.sessionStorage.getItem(MARK);
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+    });
+    afterEach(() => {
+      window.sessionStorage.clear();
+    });
+
+    it("leaves a mark while the reply speaks, and wipes it once the reply is heard through", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+      expect(marked()).toBe("speaking");
+
+      act(() => player().opts.onDone());
+
+      expect(marked()).toBeNull();
+    });
+
+    it("wipes the mark when the visitor stops the reply part way through", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.feed("One here. Two"));
+      expect(marked()).toBe("speaking");
+
+      act(() => result.current.stop());
+
+      expect(marked()).toBeNull();
+    });
+
+    it("wipes the mark when the visitor has read the reply instead of hearing it", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+      expect(marked()).toBe("speaking");
+
+      act(() => result.current.justRead());
+
+      expect(marked()).toBeNull();
+    });
+
+    it("wipes the mark when the voice stalls and the reply is written out", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.feed("One here. Two"));
+
+      act(() => player().opts.onStall());
+
+      expect(marked()).toBeNull();
+    });
+
+    it("wipes the mark when a sentence fails to be made", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+      expect(marked()).toBe("speaking");
+
+      await act(async () => mockEngine.spoken[0].reject(new Error("worker error")));
+
+      expect(marked()).toBeNull();
+    });
+
+    it("wipes the mark when the page is hidden, since leaving a page is not a crash", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+      expect(marked()).toBe("speaking");
+
+      act(() => window.dispatchEvent(new Event("pagehide")));
+
+      expect(marked()).toBeNull();
+    });
+
+    it("keeps an off mark when the page is hidden: the voice stays off for the visit", async () => {
+      window.sessionStorage.setItem(MARK, "off");
+      renderHook(() => useVoiceReply());
+
+      act(() => window.dispatchEvent(new Event("pagehide")));
+
+      expect(marked()).toBe("off");
+    });
+
+    it("leaves no mark for a reply that never starts speaking (the voice is still loading)", async () => {
+      mockSupport.cached = true;
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime());
+      await flush();
+      act(() => result.current.begin(KEY));
+      await flush();
+
+      expect(lastPhase(result)).toBe("loading");
+      expect(marked()).toBeNull();
+    });
+
+    it("with empty storage, a spoken reply is read out as before, and marks the tab while it speaks", async () => {
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+
+      expect(result.current.supported).toBe(true);
+      expect(lastPhase(result)).toBe("speaking");
+      expect(mockPlayers).toHaveLength(1);
+      expect(FakeAudioContext.made).toBe(1);
+      expect(marked()).toBe("speaking");
+    });
+
+    it("a speaking mark left by an earlier page: the voice is off, and the next spoken reply is written out", async () => {
+      window.sessionStorage.setItem(MARK, "speaking");
+      const { result } = await readyHook();
+
+      expect(result.current.supported).toBe(false);
+      expect(marked()).toBe("off");
+
+      act(() => result.current.begin(KEY));
+      await flush();
+      expect(lastPhase(result)).toBe("failed");
+      act(() => result.current.finish("One here."));
+
+      expect(mockPlayers).toHaveLength(0);
+      expect(mockEngine.speak).not.toHaveBeenCalled();
+    });
+
+    it("does not prime the audio on a page that comes after a crash mid-speech", async () => {
+      window.sessionStorage.setItem(MARK, "speaking");
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime());
+      await flush();
+
+      expect(FakeAudioContext.made).toBe(0);
+      expect(marked()).toBe("off");
+    });
+
+    it("keeps the voice off for every spoken reply in the visit once a page has died", async () => {
+      window.sessionStorage.setItem(MARK, "off");
+      const { result } = await readyHook();
+
+      act(() => result.current.begin(KEY));
+      await flush();
+      expect(lastPhase(result)).toBe("failed");
+
+      act(() => result.current.begin("reply-2"));
+      await flush();
+      expect(lastPhase(result)).toBe("failed");
+      expect(mockPlayers).toHaveLength(0);
+    });
+  });
 });
 
 /** Pretend to be a given browser. Own properties on `navigator` shadow the real getters; `restoreNavigator` removes them. */
