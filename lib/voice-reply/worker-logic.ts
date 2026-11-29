@@ -60,3 +60,47 @@ export function joinAudio(chunks: readonly Float32Array[]): Float32Array {
 export function dropCancelled<T extends { id: number }>(queue: readonly T[], upTo: number): T[] {
   return queue.filter((job) => job.id > upTo);
 }
+
+/**
+ * The longest piece of text the voice makes in one go, in characters (about ten seconds of speech). The model's
+ * working memory grows with how much it says at once, and on an iPhone a long reply ran Safari out of memory (it
+ * reloads the page): longer sentences are made in pieces and joined.
+ */
+export const MAX_PIECE_CHARS = 160;
+
+/** Where a long sentence may be cut, best first: after a clause's punctuation, then before a dash. */
+const CLAUSE_BREAK = /[,;:)](?=\s)/g;
+const DASH_BREAK = /\s(?=[—–-]\s)/g;
+
+/** The end of the last match of `pattern` in `text` that lands after `floor` and at or before `limit`, or -1. */
+function lastBreak(text: string, pattern: RegExp, limit: number, floor: number): number {
+  let at = -1;
+  for (const m of text.matchAll(pattern)) {
+    const end = (m.index ?? 0) + m[0].length;
+    if (end > limit) break;
+    if (end > floor) at = end;
+  }
+  return at;
+}
+
+/**
+ * Cuts a sentence into pieces of at most `max` characters, so the voice never makes too much at once. A sentence
+ * that fits comes back whole. A longer one is cut after its last comma, semicolon, colon or bracket that fits (a
+ * natural pause), else before a dash, else at a space, else (one huge word) at `max`. A cut in the first third of
+ * a piece waits for a better one. No piece is empty; together they say every word, in order.
+ */
+export function splitForVoice(text: string, max: number = MAX_PIECE_CHARS): string[] {
+  const pieces: string[] = [];
+  let rest = text.trim();
+  while (rest.length > max) {
+    const floor = Math.floor(max / 3);
+    let cut = lastBreak(rest, CLAUSE_BREAK, max, floor);
+    if (cut === -1) cut = lastBreak(rest, DASH_BREAK, max, floor);
+    if (cut === -1) cut = rest.lastIndexOf(" ", max);
+    if (cut <= 0) cut = max;
+    pieces.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) pieces.push(rest);
+  return pieces;
+}

@@ -521,6 +521,11 @@ describe("SITE_TOUR", () => {
     expect(last.targets).toEqual([]);
   });
 
+  it("closes by saying a laptop hears the answer out loud (spoken replies are for computers)", () => {
+    const last = SITE_TOUR.steps[SITE_TOUR.steps.length - 1];
+    expect(norm(last.say)).toMatch(/on a laptop/);
+  });
+
   it("introduces the drawer's own features in its first two steps (they always play in the open drawer)", () => {
     expect(SITE_TOUR.steps[1].targets).toEqual(["ask-button", "fit-mode"]);
   });

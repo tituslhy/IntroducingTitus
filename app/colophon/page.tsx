@@ -418,7 +418,9 @@ export default function ColophonPage() {
                   nothing if it never heard you.
                 </p>
                 <p className={`${prose} mt-4`}>
-                  Ask out loud and I answer out loud. The drawer marks the question as spoken, and GPT is told its reply
+                  On a laptop or desktop, ask out loud and I answer out loud. Spoken replies work on computers only: on
+                  a phone or tablet you can still ask out loud, and I write the answer out. The drawer marks the question
+                  as spoken, and GPT is told its reply
                   will be heard as well as read: plain sentences, no lists, tables or links, kept short, and one plain line
                   at the end if it has put something on screen. The text streams in as usual, and each sentence is
                   spoken as soon as it&rsquo;s finished. Only that question gets a voice: type the next one and it comes
@@ -428,9 +430,9 @@ export default function ColophonPage() {
                   Spoken replies are made on your device, so their audio never touches a server. Kokoro-82M, an open
                   text-to-speech model (Apache-2.0), runs in your browser on WebGPU, in a background worker so the drawer
                   never freezes. It speaks as {KOKORO_VOICE}, one of Kokoro&rsquo;s stock voices. The voice is downloaded
-                  once from Hugging Face ({DOWNLOAD_MB} MB) and kept in your browser&rsquo;s cache, so next time I answer straight away. On a
-                  computer the download starts at your first tap of the mic, so it runs while you talk and I think; on a
-                  phone I ask first. The reply never waits for it, and without WebGPU it stays as text.
+                  once from Hugging Face ({DOWNLOAD_MB} MB) and kept in your browser&rsquo;s cache, so next time I answer straight away. The
+                  download starts at your first tap of the mic, so it runs while you talk and I think; on mobile data
+                  or Save-Data I ask first. The reply never waits for it, and without WebGPU it stays as text.
                 </p>
                 <p className={`${prose} mt-4`}>
                   Getting it to work on an iPhone took a patched model. Kokoro&rsquo;s official half-precision (16-bit)
@@ -445,6 +447,17 @@ export default function ColophonPage() {
                     Hugging Face
                   </a>
                   , with what changed and why.
+                </p>
+                <p className={`${prose} mt-4`}>
+                  Long replies were the wall I couldn&rsquo;t get past. Short ones spoke fine on the iPhone, but a long
+                  one ran Safari out of memory partway through and it reloaded the page, conversation and all. Other
+                  phones and tablets are untested and have the same tight memory, so on all of them I don&rsquo;t speak
+                  my replies yet: you can still ask out loud, I write the answer out, and the voice is never downloaded
+                  there (one downloaded before is cleared). Want to hear me? Ask me out loud on a laptop. On computers, long sentences are made in pieces of a
+                  clause or two, and as a safety net the drawer leaves one mark in this tab&rsquo;s session storage while
+                  I speak and wipes it when I stop. If a page opens with the mark still there, the last one died
+                  mid-sentence, so the voice stays off for the rest of the visit and I write my replies out. Closing the
+                  tab clears it.
                 </p>
                 </>,
               ],

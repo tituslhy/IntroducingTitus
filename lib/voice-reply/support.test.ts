@@ -1,4 +1,4 @@
-import { canSpeak, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
+import { canSpeak, clearVoiceCache, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
 
 const MODEL_URL = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
 
@@ -107,5 +107,121 @@ describe("needsDownloadOffer", () => {
 
   it("does not ask when the browser says nothing about the connection", () => {
     expect(needsDownloadOffer(roomy)).toBe(false);
+  });
+});
+
+/**
+ * A stand-in for Cache Storage: `store` maps each cache's name to the addresses it holds. Deleting an entry or a whole
+ * cache is recorded, so a test can say exactly what went.
+ */
+function fakeCacheStorage(store: Record<string, string[]>, fail: "has" | "delete" | null = null) {
+  const deletedEntries: string[] = [];
+  const deletedCaches: string[] = [];
+  const api = {
+    has: async (name: string) => {
+      if (fail === "has") throw new Error("storage blocked");
+      return name in store;
+    },
+    open: async (name: string) => ({
+      keys: async () => (store[name] ?? []).map((url) => ({ url })),
+      delete: async (request: { url: string }) => {
+        if (fail === "delete") throw new Error("storage blocked");
+        const list = store[name] ?? [];
+        const at = list.indexOf(request.url);
+        if (at < 0) return false;
+        list.splice(at, 1);
+        deletedEntries.push(`${name} ${request.url}`);
+        return true;
+      },
+    }),
+    delete: async (name: string) => {
+      if (!(name in store)) return false;
+      delete store[name];
+      deletedCaches.push(name);
+      return true;
+    },
+  } as unknown as CacheStorage;
+  return { api, store, deletedEntries, deletedCaches };
+}
+
+const MODEL_REPO = "tituslhy/Kokoro-82M-v1.0-ONNX-webgpu";
+const MODEL_ENTRY = `https://huggingface.co/${MODEL_REPO}/resolve/main/onnx/model_q8f16.onnx`;
+const TOKENIZER_ENTRY = `https://huggingface.co/${MODEL_REPO}/resolve/main/tokenizer.json`;
+const HASH_ENTRY = `https://huggingface.co/${MODEL_REPO}/resolve/main/config.json`;
+
+describe("clearVoiceCache", () => {
+  it("deletes the model's entries from transformers-cache and the hash cache, and the kokoro voices cache, counting each", async () => {
+    const fake = fakeCacheStorage({
+      "transformers-cache": [MODEL_ENTRY, TOKENIZER_ENTRY, "https://huggingface.co/someone/else/resolve/main/model.onnx"],
+      "experimental_transformers-hash-cache": [HASH_ENTRY],
+      "kokoro-voices": ["https://example.com/voices/af_heart.bin"],
+    });
+    expect(await clearVoiceCache(fake.api, MODEL_REPO)).toBe(4);
+    expect(fake.store["transformers-cache"]).toEqual(["https://huggingface.co/someone/else/resolve/main/model.onnx"]);
+    expect(fake.store["experimental_transformers-hash-cache"]).toEqual([]);
+    expect(fake.store["kokoro-voices"]).toBeUndefined();
+    expect(fake.deletedCaches).toEqual(["kokoro-voices"]);
+  });
+
+  it("leaves other cached files alone, including other caches of this site", async () => {
+    const fake = fakeCacheStorage({
+      "transformers-cache": ["https://huggingface.co/someone/else/resolve/main/model.onnx"],
+      "app-shell": [MODEL_ENTRY, "/index.html"],
+    });
+    expect(await clearVoiceCache(fake.api, MODEL_REPO)).toBe(0);
+    expect(fake.store["transformers-cache"]).toEqual(["https://huggingface.co/someone/else/resolve/main/model.onnx"]);
+    expect(fake.store["app-shell"]).toEqual([MODEL_ENTRY, "/index.html"]);
+    expect(fake.deletedEntries).toEqual([]);
+  });
+
+  it("matches the whole model repo, so a repo whose name only starts the same is not deleted", async () => {
+    const shorter = `https://huggingface.co/tituslhy/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx`;
+    const fake = fakeCacheStorage({ "transformers-cache": [shorter, MODEL_ENTRY] });
+    expect(await clearVoiceCache(fake.api, MODEL_REPO)).toBe(1);
+    expect(fake.store["transformers-cache"]).toEqual([shorter]);
+  });
+
+  it("skips a cache that does not exist, without creating it", async () => {
+    const fake = fakeCacheStorage({ "transformers-cache": [MODEL_ENTRY] });
+    expect(await clearVoiceCache(fake.api, MODEL_REPO)).toBe(1);
+    expect(fake.store).toEqual({ "transformers-cache": [] });
+  });
+
+  it("removes the kokoro voices cache whole, even when it holds nothing from the model", async () => {
+    const fake = fakeCacheStorage({ "kokoro-voices": ["https://example.com/voices/af_heart.bin", "https://example.com/voices/am_puck.bin"] });
+    expect(await clearVoiceCache(fake.api, MODEL_REPO)).toBe(1);
+    expect(fake.deletedCaches).toEqual(["kokoro-voices"]);
+    expect(fake.store).toEqual({});
+  });
+
+  it("returns 0 when the browser has no Cache Storage", async () => {
+    expect(await clearVoiceCache(undefined, MODEL_REPO)).toBe(0);
+  });
+
+  it("returns 0 and does not throw when the storage throws on every call", async () => {
+    const broken = {
+      has: async () => {
+        throw new Error("blocked");
+      },
+      open: async () => {
+        throw new Error("blocked");
+      },
+      delete: async () => {
+        throw new Error("blocked");
+      },
+    } as unknown as CacheStorage;
+    await expect(clearVoiceCache(broken, MODEL_REPO)).resolves.toBe(0);
+  });
+
+  it("does not throw when deleting an entry fails, and leaves the voices cache in place", async () => {
+    const fake = fakeCacheStorage({ "transformers-cache": [MODEL_ENTRY], "kokoro-voices": ["v.bin"] }, "delete");
+    await expect(clearVoiceCache(fake.api, MODEL_REPO)).resolves.toBe(0);
+    expect(fake.store["kokoro-voices"]).toEqual(["v.bin"]);
+  });
+
+  it("does not throw when checking for a cache fails", async () => {
+    const fake = fakeCacheStorage({ "transformers-cache": [MODEL_ENTRY] }, "has");
+    await expect(clearVoiceCache(fake.api, MODEL_REPO)).resolves.toBe(0);
+    expect(fake.store["transformers-cache"]).toEqual([MODEL_ENTRY]);
   });
 });

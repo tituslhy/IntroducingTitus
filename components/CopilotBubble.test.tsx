@@ -316,8 +316,17 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Assert
-    expect(screen.getByPlaceholderText(/ask about my work/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/ask a question/i)).toBeInTheDocument();
     expect(screen.getByText(/personal assistant/i)).toBeInTheDocument();
+  });
+
+  it("the message box in chat mode reads “Ask a question…”", async () => {
+    const user = userEvent.setup();
+    render(<CopilotBubble />);
+    await user.click(screen.getByRole("button", { name: /open ask titus/i }));
+
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask a question…");
+    expect(screen.queryByPlaceholderText(/ask about my work/i)).toBeNull();
   });
 
   it("should not say in the drawer header that chats are logged, and keep the How this works link", async () => {
@@ -417,7 +426,7 @@ describe("CopilotBubble", () => {
     expect(screen.getByText(INTRO)).toBeInTheDocument();
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Tell me something{Enter}");
 
     // Assert
@@ -439,7 +448,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi");
     const sendButton = screen.getByRole("button", { name: /send message/i });
     await user.click(sendButton);
@@ -469,7 +478,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Tell me about your experience{Enter}");
 
     // Assert
@@ -495,7 +504,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Test message{Enter}");
 
     // Assert
@@ -515,7 +524,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i) as HTMLTextAreaElement;
+    const input = screen.getByPlaceholderText(/ask a question/i) as HTMLTextAreaElement;
     await user.type(input, "Test{Enter}");
 
     // Assert
@@ -547,7 +556,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi");
     const sendButton = screen.getByRole("button", { name: /send message/i });
     await user.click(sendButton);
@@ -574,7 +583,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -595,7 +604,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -616,7 +625,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -637,7 +646,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -661,7 +670,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert — a raw "HTTP 500" is never shown to the user; a friendly
@@ -684,7 +693,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -701,7 +710,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hi{Enter}");
 
     // Assert
@@ -747,7 +756,7 @@ describe("CopilotBubble", () => {
     Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 987 });
 
     // Act
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Hi{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Hi{Enter}");
 
     // Assert - the drawer's own scroll box moves; the page is never scrolled via scrollIntoView
     await waitFor(() => {
@@ -787,7 +796,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "First{Enter}");
 
     // Assert
@@ -815,7 +824,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "First{Enter}");
 
     // Wait for response
@@ -849,7 +858,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Test message");
     await user.type(input, "{Enter}");
 
@@ -867,7 +876,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i) as HTMLTextAreaElement;
+    const input = screen.getByPlaceholderText(/ask a question/i) as HTMLTextAreaElement;
     await user.type(input, "Line 1");
     await user.type(input, "{Shift>}{Enter}{/Shift}");
     await user.type(input, "Line 2");
@@ -894,7 +903,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Test{Enter}");
 
     // Wait for response
@@ -922,7 +931,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Test{Enter}");
 
     // Assert
@@ -957,7 +966,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "  Message with spaces  {Enter}");
 
     // Assert
@@ -996,7 +1005,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hello{Enter}");
 
     // Assert
@@ -1032,7 +1041,7 @@ describe("CopilotBubble", () => {
     expect(fab).toHaveAttribute("aria-expanded", "true");
 
     // Act - press Escape on the input element within the drawer
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "{Escape}");
 
     // Assert
@@ -1154,7 +1163,7 @@ describe("CopilotBubble", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
 
     // Act
-    const input = screen.getByPlaceholderText(/ask about my work/i);
+    const input = screen.getByPlaceholderText(/ask a question/i);
     await user.type(input, "Hello{Enter}");
 
     // Assert - the error should be properly handled despite being split
@@ -1242,7 +1251,7 @@ describe("CopilotBubble", () => {
       (global.fetch as jest.Mock).mockResolvedValue(createStreamingResponse(chunks));
       render(<CopilotBubble />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+      await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
     }
 
     const source = (n: number, title: string, url = GUARDRAILS) =>
@@ -1256,7 +1265,7 @@ describe("CopilotBubble", () => {
         .mockResolvedValueOnce(createStreamingResponse([delta("Second answer.")]));
       render(<CopilotBubble />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      const input = screen.getByPlaceholderText(/ask about my work/i);
+      const input = screen.getByPlaceholderText(/ask a question/i);
 
       await user.type(input, "First question{Enter}");
       await waitFor(() => expect(screen.getByText("Sources")).toBeInTheDocument());
@@ -1277,7 +1286,7 @@ describe("CopilotBubble", () => {
         .mockResolvedValueOnce(createStreamingResponse([delta("The most recent is [2].")]));
       render(<CopilotBubble />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      const input = screen.getByPlaceholderText(/ask about my work/i);
+      const input = screen.getByPlaceholderText(/ask a question/i);
 
       await user.type(input, "First question{Enter}");
       await waitFor(() => expect(screen.getByText("Sources")).toBeInTheDocument());
@@ -1296,7 +1305,7 @@ describe("CopilotBubble", () => {
       (global.fetch as jest.Mock).mockResolvedValue(createStreamingResponse([delta("Unknown [9] here.")]));
       render(<CopilotBubble />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Question{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Question{Enter}");
 
       await waitFor(() => expect(screen.getByText(/Unknown \[9\] here\./)).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: /^Source 9/ })).not.toBeInTheDocument();
@@ -1416,7 +1425,7 @@ describe("CopilotBubble", () => {
       (global.fetch as jest.Mock).mockResolvedValue(stream.response);
       render(<CopilotBubble />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "What have you written about guardrails?{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "What have you written about guardrails?{Enter}");
       return stream;
     }
 
@@ -1592,7 +1601,7 @@ describe("CopilotBubble", () => {
     }
 
     function send(question: string) {
-      const input = screen.getByPlaceholderText(/ask about my work/i);
+      const input = screen.getByPlaceholderText(/ask a question/i);
       fireEvent.change(input, { target: { value: question } });
       fireEvent.keyDown(input, { key: "Enter" });
     }
@@ -1737,7 +1746,7 @@ describe("CopilotBubble", () => {
       expect(screen.getByRole("button", { name: /check fit/i })).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /back to chat/i }));
-      expect(screen.getByPlaceholderText(/ask about my work/i)).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask a question…");
     });
 
     it("asks for the full posting when the paste is too short, without calling the API", async () => {
@@ -1770,7 +1779,7 @@ describe("CopilotBubble", () => {
         /^mailto:me@example\.com\?subject=Role%3A%20Staff%20GenAI%20Engineer%20at%20Acme/
       );
       // Back to chat mode for follow-up questions.
-      expect(screen.getByPlaceholderText(/ask about my work/i)).toHaveValue("");
+      expect(screen.getByPlaceholderText(/ask a question/i)).toHaveValue("");
     });
 
     it("shows a friendly error and keeps the pasted text when rate limited", async () => {
@@ -1840,7 +1849,7 @@ describe("CopilotBubble", () => {
       if (expanded) {
         await user.click(screen.getByRole("button", { name: /expand chat/i }));
       }
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Show me Illumina{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Show me Illumina{Enter}");
       await waitFor(() => expect(screen.getByText("Here it is.")).toBeInTheDocument());
     }
 
@@ -1919,7 +1928,7 @@ describe("CopilotBubble", () => {
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
       if (expanded) await user.click(screen.getByRole("button", { name: /expand chat/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Show me Illumina{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Show me Illumina{Enter}");
       await waitFor(() => expect(screen.getByText("Here it is.")).toBeInTheDocument());
     }
 
@@ -1960,7 +1969,7 @@ describe("CopilotBubble", () => {
       render(<CopilotBubble targets={TARGETS} />);
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Show me Illumina{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Show me Illumina{Enter}");
       await waitFor(() => expect(screen.getByText("Here it is.")).toBeInTheDocument());
       expect(mockPush).not.toHaveBeenCalled();
 
@@ -1990,7 +1999,7 @@ describe("CopilotBubble", () => {
       );
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Two things{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Two things{Enter}");
       await waitFor(() => expect(screen.getByText("Two things.")).toBeInTheDocument());
 
       expect(screen.getByRole("button", { name: "Experience · Illumina, 2023" })).toHaveTextContent("→ Experience · Illumina, 2023");
@@ -2004,11 +2013,15 @@ describe("CopilotBubble", () => {
     const TARGETS = [
       { id: "role-illumina", label: "Illumina, 2023", path: "/experience", page: "Experience", names: ["Illumina"] },
       { id: "edu-smu", label: "SMU, 2021", path: "/education", page: "Education", names: ["Singapore Management University", "SMU"] },
+      { id: "edu-nus", label: "NUS, 2016", path: "/education", page: "Education", names: ["National University of Singapore", "NUS"] },
       { id: "role-uob", label: "United Overseas Bank, 2025", path: "/experience", page: "Experience", names: ["United Overseas Bank", "UOB"] },
     ];
-    // The model sent the actions as Illumina, SMU, UOB; the reply itself names UOB, then SMU, then Illumina.
-    const ARRIVAL = ["Experience · Illumina, 2023", "Education · SMU, 2021", "Experience · United Overseas Bank, 2025"];
-    const TEXT_ORDER = ["Experience · United Overseas Bank, 2025", "Education · SMU, 2021", "Experience · Illumina, 2023"];
+    const ILLUMINA_ROLE = TARGETS[0];
+    const UOB_ROLE = TARGETS[3];
+    // The model sent the actions as SMU, Illumina, UOB. Roles on one page share one pill, so the pills are the
+    // joined Experience pill and SMU; the reply names UOB first, so the Experience pill comes first.
+    const ARRIVAL = ["Education · SMU, 2021", "Experience · Illumina, 2023 & United Overseas Bank, 2025"];
+    const TEXT_ORDER = ["Experience · Illumina, 2023 & United Overseas Bank, 2025", "Education · SMU, 2021"];
     const REPLY_PART_1 = "I did the bank work at UOB first, then my master's at SMU, ";
     const REPLY_PART_2 = "and the Illumina work last.";
 
@@ -2045,15 +2058,15 @@ describe("CopilotBubble", () => {
       const user = userEvent.setup();
       render(<CopilotBubble targets={TARGETS} />);
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Where have you worked{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Where have you worked{Enter}");
       return user;
     }
 
     it("lists the pills in the order the finished reply names them, not the order the actions arrived", async () => {
       (global.fetch as jest.Mock).mockResolvedValue(
         createStreamingResponse([
-          actionLine("role-illumina"),
           actionLine("edu-smu"),
+          actionLine("role-illumina"),
           actionLine("role-uob"),
           deltaLine(REPLY_PART_1),
           deltaLine(REPLY_PART_2),
@@ -2062,13 +2075,14 @@ describe("CopilotBubble", () => {
       await openDrawer();
 
       await waitFor(() => expect(pillLabels()).toEqual(TEXT_ORDER));
+      expect(pillLabels()).not.toEqual(ARRIVAL);
       expect(screen.getByText(/the Illumina work last/)).toBeInTheDocument();
     });
 
     it("shows no pills while the reply is still streaming, then the text order once it closes", async () => {
       const { response, release } = scriptedResponse([
-        actionLine("role-illumina"),
         actionLine("edu-smu"),
+        actionLine("role-illumina"),
         actionLine("role-uob"),
         deltaLine(REPLY_PART_1),
         deltaLine(REPLY_PART_2),
@@ -2092,8 +2106,8 @@ describe("CopilotBubble", () => {
       (global.fetch as jest.Mock)
         .mockResolvedValueOnce(
           createStreamingResponse([
-            actionLine("role-illumina"),
             actionLine("edu-smu"),
+            actionLine("role-illumina"),
             actionLine("role-uob"),
             deltaLine(REPLY_PART_1),
             deltaLine(REPLY_PART_2),
@@ -2103,11 +2117,71 @@ describe("CopilotBubble", () => {
       const user = await openDrawer();
       await waitFor(() => expect(pillLabels()).toEqual(TEXT_ORDER));
 
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "And what about your studies{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "And what about your studies{Enter}");
       await waitFor(() => expect(screen.getByText("Let me think about that.")).toBeInTheDocument());
 
       expect(pillLabels()).toEqual(TEXT_ORDER);
       await act(async () => later.release());
+    });
+
+    it("lists two roles the reply names as one pill, not one pill each", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("role-illumina"), actionLine("role-uob"), deltaLine("Both were at UOB and Illumina.")])
+      );
+      await openDrawer();
+
+      await waitFor(() => expect(screen.getByText("Both were at UOB and Illumina.")).toBeInTheDocument());
+      const experience = screen.getAllByRole("button", { name: /^Experience · / });
+      expect(experience).toHaveLength(1);
+      expect(experience[0]).toHaveAccessibleName("Experience · Illumina, 2023 & United Overseas Bank, 2025");
+      expect(screen.queryByRole("button", { name: "Experience · Illumina, 2023" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Experience · United Overseas Bank, 2025" })).not.toBeInTheDocument();
+    });
+
+    it("keeps separate pills for places that are not roles in the order the text names them", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("edu-smu"), actionLine("edu-nus"), deltaLine("I started at NUS, then did my master's at SMU.")])
+      );
+      await openDrawer();
+
+      await waitFor(() => expect(pillLabels()).toEqual(["Education · NUS, 2016", "Education · SMU, 2021"]));
+    });
+
+    it("moves the page once, to the Experience list, when two of its roles arrive on a wide screen", async () => {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: query === SIDE_BY_SIDE,
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(() => true),
+      }));
+      window.history.replaceState({}, "", "/experience");
+      mockPathname = "/experience";
+      const list = placeAt(document.createElement("div"), 400);
+      list.id = "experience-roles";
+      const illumina = document.createElement("article");
+      illumina.id = "role-illumina";
+      const uob = document.createElement("article");
+      uob.id = "role-uob";
+      list.append(illumina, uob);
+      document.body.append(list);
+      (global.fetch as jest.Mock).mockResolvedValue(
+        createStreamingResponse([actionLine("role-illumina"), actionLine("role-uob"), deltaLine("Both are on this page.")])
+      );
+      render(<CopilotBubble targets={[ILLUMINA_ROLE, UOB_ROLE]} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: /open ask titus/i }));
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Illumina and UOB?{Enter}");
+
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+      await letPageSettle();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 384, behavior: "smooth" });
+      expect(mockPush).not.toHaveBeenCalled();
+      list.remove();
     });
   });
 
@@ -2158,7 +2232,7 @@ describe("CopilotBubble", () => {
       render(<CopilotBubble targets={[TARGET]} />);
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), "Show me Illumina{Enter}");
+      await user.type(screen.getByPlaceholderText(/ask a question/i), "Show me Illumina{Enter}");
       await waitFor(() => expect(screen.getByText("Here it is.")).toBeInTheDocument());
     }
 
@@ -2245,7 +2319,7 @@ describe("CopilotBubble", () => {
     async function askQuestion(question: string) {
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-      await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+      await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
       return user;
     }
 
@@ -2341,7 +2415,7 @@ describe("CopilotBubble", () => {
       await askQuestion("Show me Illumina");
 
       await screen.findByText(/^Here/);
-      fireEvent.wheel(screen.getByPlaceholderText(/ask about my work/i));
+      fireEvent.wheel(screen.getByPlaceholderText(/ask a question/i));
       gated.release();
 
       await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 384, behavior: "smooth" }));
@@ -2476,7 +2550,7 @@ describe("CopilotBubble", () => {
         render(<CopilotBubble targets={[ILLUMINA]} />);
         const user = userEvent.setup();
         await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-        await user.type(screen.getByPlaceholderText(/ask about my work/i), `${short}{Enter}`);
+        await user.type(screen.getByPlaceholderText(/ask a question/i), `${short}{Enter}`);
         await waitFor(() => expect(screen.getByText("Here it is.")).toBeInTheDocument());
 
         await user.click(screen.getByRole("button", { name: "Experience · Illumina, 2023" }));
@@ -2515,7 +2589,7 @@ describe("CopilotBubble: a dropped connection", () => {
     const user = userEvent.setup();
     render(<CopilotBubble email={EMAIL} />);
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+    await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
   }
 
   it("says the connection dropped, with the email, when fetch rejects with a TypeError", async () => {
@@ -2623,7 +2697,7 @@ describe("CopilotBubble: the Show me around tour", () => {
 
   /** Types a question into the open drawer and sends it; the (mocked) reply streams in after. */
   async function ask(question: string) {
-    fireEvent.change(screen.getByPlaceholderText(/ask about my work/i), { target: { value: question } });
+    fireEvent.change(screen.getByPlaceholderText(/ask a question/i), { target: { value: question } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     });
@@ -2723,7 +2797,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       expect(screen.getByRole("textbox", { name: "Job description" })).toBeInTheDocument();
       play();
       expect(screen.queryByRole("textbox", { name: "Job description" })).not.toBeInTheDocument();
-      expect(screen.getByPlaceholderText(/ask about my work/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/ask a question/i)).toBeInTheDocument();
     });
 
     it("stops listening for the tour event on unmount", () => {
@@ -2979,7 +3053,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       fireEvent.pointerDown(screen.getByRole("dialog", { name: /ask titus/i }));
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "a" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "a" });
       expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     });
 
@@ -3189,7 +3263,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       expect(isOpen()).toBe(true);
       expect(caption()).not.toBeInTheDocument();
       advance(200);
-      expect(screen.getByPlaceholderText(/ask about my work/i)).toHaveFocus();
+      expect(screen.getByPlaceholderText(/ask a question/i)).toHaveFocus();
     });
 
     it("shows only the closing line, above the usual starters, under the Recorded tour header", () => {
@@ -3326,7 +3400,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       advance(startOf(2) + 1);
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
       expect(isOpen()).toBe(false);
       quietlyStopped();
       advance(ALL_DONE);
@@ -3345,7 +3419,7 @@ describe("CopilotBubble: the Show me around tour", () => {
     it("Escape with no tour just closes the drawer", () => {
       renderBubble();
       act(() => openCopilot());
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
       expect(isOpen()).toBe(false);
       expect(recorded()).not.toBeInTheDocument();
     });
@@ -3392,7 +3466,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       advance(startOf(2) + 1);
-      const box = screen.getByPlaceholderText(/ask about my work/i);
+      const box = screen.getByPlaceholderText(/ask a question/i);
       fireEvent.change(box, { target: { value: "Actually, a question" } });
       expect(box).toHaveValue("Actually, a question");
       expect(isOpen()).toBe(true);
@@ -3406,14 +3480,14 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-      fireEvent.change(screen.getByPlaceholderText(/ask about my work/i), { target: { value: "hi" } });
+      fireEvent.change(screen.getByPlaceholderText(/ask a question/i), { target: { value: "hi" } });
       quietlyStopped();
     });
 
     it("typing with no tour running does nothing to the tour", () => {
       renderBubble();
       act(() => openCopilot());
-      fireEvent.change(screen.getByPlaceholderText(/ask about my work/i), { target: { value: "hi" } });
+      fireEvent.change(screen.getByPlaceholderText(/ask a question/i), { target: { value: "hi" } });
       advance(ALL_DONE);
       expect(recorded()).not.toBeInTheDocument();
     });
@@ -3422,7 +3496,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       advance(ALL_DONE);
-      fireEvent.change(screen.getByPlaceholderText(/ask about my work/i), { target: { value: "hi" } });
+      fireEvent.change(screen.getByPlaceholderText(/ask a question/i), { target: { value: "hi" } });
       expect(say(total - 1)).toBeInTheDocument();
     });
   });
@@ -3454,7 +3528,7 @@ describe("CopilotBubble: the Show me around tour", () => {
     it("goes back to \"Open Ask Titus\" after the visitor stops the tour and closes the drawer", () => {
       renderBubble();
       play();
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
       expect(fab()).toHaveAttribute("aria-label", "Open Ask Titus");
     });
   });
@@ -3507,7 +3581,7 @@ describe("CopilotBubble: the Show me around tour", () => {
 
     it("does not move the page when it appears after the tour was stopped (Escape)", async () => {
       waitingForPage();
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
       appear();
       await settle(600);
       expect(scrollToSpy).not.toHaveBeenCalled();
@@ -4056,7 +4130,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       await settle(S() + 800);
-      fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+      fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
       await settle(3000);
       expect(scrolledTo(ROLE_SCROLL)).toBe(false);
     });
@@ -4067,7 +4141,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       await settle(S() + 800);
-      fireEvent.change(screen.getByPlaceholderText(/ask about my work/i), { target: { value: "Hi" } });
+      fireEvent.change(screen.getByPlaceholderText(/ask a question/i), { target: { value: "Hi" } });
       await settle(3000);
       expect(scrolledTo(ROLE_SCROLL)).toBe(false);
     });
@@ -4848,7 +4922,7 @@ describe("CopilotBubble: the Show me around tour", () => {
       renderBubble();
       play();
       advance(300); // the input has taken focus, as it does on any opening
-      expect(screen.getByPlaceholderText(/ask about my work/i)).toHaveFocus();
+      expect(screen.getByPlaceholderText(/ask a question/i)).toHaveFocus();
       advance(startOf(2));
       expect(isOpen()).toBe(false);
       expect(caption()).toBeInTheDocument();
@@ -5102,7 +5176,7 @@ describe("CopilotBubble: the Show me around tour", () => {
         await converse();
         const button = inputAreaButton()[0];
         expect(button.closest(".overflow-y-auto")).toBeNull();
-        const textbox = screen.getByPlaceholderText(/ask about my work/i);
+        const textbox = screen.getByPlaceholderText(/ask a question/i);
         expect(button.compareDocumentPosition(textbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByText("Hello, I am Titus.").compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       });
@@ -5178,7 +5252,7 @@ describe("CopilotBubble: the Show me around tour", () => {
         await converse();
         play();
         advance(dur(0) + 1);
-        fireEvent.keyDown(screen.getByPlaceholderText(/ask about my work/i), { key: "Escape" });
+        fireEvent.keyDown(screen.getByPlaceholderText(/ask a question/i), { key: "Escape" });
         expect(recorded()).not.toBeInTheDocument();
         expect(inputAreaButton()).toHaveLength(1);
         expect(document.getElementById("fit-mode")).toBeNull();
@@ -5299,7 +5373,7 @@ describe("CopilotBubble cards", () => {
     const user = userEvent.setup();
     render(<CopilotBubble />);
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+    await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
     return user;
   }
 
@@ -5343,7 +5417,7 @@ describe("CopilotBubble cards", () => {
     await screen.findByText("Old flair.");
     expect(screen.queryByTestId("a2ui-card")).not.toBeInTheDocument();
 
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Old kind?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Old kind?{Enter}");
     await screen.findByText("Old kind.");
     expect(screen.queryByTestId("a2ui-card")).not.toBeInTheDocument();
   });
@@ -5366,7 +5440,7 @@ describe("CopilotBubble cards", () => {
     await screen.findByTestId("a2ui-card");
     await screen.findByText("Start with RAFT.");
 
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "And after that?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "And after that?{Enter}");
     await screen.findByText("Next answer.");
 
     const body = JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body);
@@ -5385,7 +5459,7 @@ describe("CopilotBubble cards", () => {
     const user = await openAndAsk("Hi?");
     await screen.findByText("Plain answer.");
 
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "More?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "More?{Enter}");
     await screen.findByText("Second.");
 
     const body = JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body);
@@ -5467,7 +5541,7 @@ describe("CopilotBubble: a pick from show_on_page", () => {
     render(<CopilotBubble targets={TARGETS} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Which of your articles should I read?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Which of your articles should I read?{Enter}");
     await waitFor(() => expect(screen.getByText("Here they are.")).toBeInTheDocument());
     return user;
   }
@@ -5550,7 +5624,7 @@ describe("CopilotBubble: a card waits for the reply", () => {
     const user = userEvent.setup();
     render(<CopilotBubble />);
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+    await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
   }
 
   it("does not draw the card while the reply is still streaming in", async () => {
@@ -5667,7 +5741,7 @@ describe("CopilotBubble: the page-move step", () => {
     render(<CopilotBubble targets={targets} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Show me Illumina{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Show me Illumina{Enter}");
     return { user, stream };
   }
 
@@ -5823,7 +5897,7 @@ describe("CopilotBubble: following the bottom of the drawer", () => {
   }
 
   async function ask(user: ReturnType<typeof userEvent.setup>, question: string) {
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), `${question}{Enter}`);
+    await user.type(screen.getByPlaceholderText(/ask a question/i), `${question}{Enter}`);
   }
 
   it("pins the new lines to the bottom as a reply streams in", async () => {
@@ -5975,7 +6049,7 @@ describe("CopilotBubble: the newest reply is re-pinned as it grows", () => {
     await user.click(screen.getByRole("button", { name: /open ask titus/i }));
     const stream = pausingResponse([deltaLine("Answer."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Question{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Question{Enter}");
     const reply = await screen.findByText("Answer.");
     const article = reply.closest<HTMLElement>("article")!;
 
@@ -5993,7 +6067,7 @@ describe("CopilotBubble: the newest reply is re-pinned as it grows", () => {
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
     const stream = pausingResponse([deltaLine("Answer."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Question{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Question{Enter}");
     await screen.findByText("Answer.");
 
     growReply(1300);
@@ -6010,7 +6084,7 @@ describe("CopilotBubble: the newest reply is re-pinned as it grows", () => {
     Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
     const stream = pausingResponse([deltaLine("Answer."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Question{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Question{Enter}");
     await screen.findByText("Answer.");
 
     scroller.scrollTop = 100;
@@ -6107,7 +6181,7 @@ describe("CopilotBubble: the footer under a reply waits for the reply", () => {
     const stream = pausingResponse([...fullReply("Two pieces cover it."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
     const user = await openDrawer();
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Where do I write about guardrails?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Where do I write about guardrails?{Enter}");
 
     await screen.findByText("Two pieces cover it.");
     expectNoFooter("Two pieces cover it.");
@@ -6120,7 +6194,7 @@ describe("CopilotBubble: the footer under a reply waits for the reply", () => {
     const stream = pausingResponse([...fullReply("Two pieces cover it."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
     const user = await openDrawer();
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Where do I write about guardrails?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Where do I write about guardrails?{Enter}");
     await screen.findByText("Two pieces cover it.");
     expectNoFooter("Two pieces cover it.");
 
@@ -6138,7 +6212,7 @@ describe("CopilotBubble: the footer under a reply waits for the reply", () => {
     const stream = pausingResponse([cardLine, ...fullReply("Two pieces cover it."), WAIT]);
     (global.fetch as jest.Mock).mockResolvedValue(stream.response);
     const user = await openDrawer();
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Where do I write about guardrails?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Where do I write about guardrails?{Enter}");
     await screen.findByText("Two pieces cover it.");
     expect(screen.queryByTestId("a2ui-card")).not.toBeInTheDocument();
     expectNoFooter("Two pieces cover it.");
@@ -6165,10 +6239,10 @@ describe("CopilotBubble: the footer under a reply waits for the reply", () => {
       .mockResolvedValueOnce(createStreamingResponse(fullReply("Two pieces cover it.")))
       .mockResolvedValueOnce(later.response);
     const user = await openDrawer();
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "Where do I write about guardrails?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "Where do I write about guardrails?{Enter}");
     await waitFor(() => expect(copyIn(replyOf("Two pieces cover it."))).toHaveLength(1));
 
-    await user.type(screen.getByPlaceholderText(/ask about my work/i), "And what about your studies?{Enter}");
+    await user.type(screen.getByPlaceholderText(/ask a question/i), "And what about your studies?{Enter}");
     await screen.findByText("Let me think about that.");
 
     // The first reply keeps its footer; the streaming one has none yet.
@@ -6215,7 +6289,7 @@ describe("CopilotBubble: voice in", () => {
   const TRANSCRIBE_TEXT = "What did you build at Illumina?";
   const PRIVACY = /transcribes voice clips \(I don’t keep them\)/;
   const alertText = () => screen.queryByRole("alert")?.textContent ?? null;
-  const box = () => screen.queryByPlaceholderText(/ask about my work/i) as HTMLTextAreaElement | null;
+  const box = () => screen.queryByPlaceholderText(/ask a question/i) as HTMLTextAreaElement | null;
   const micButton = () => screen.queryByRole("button", { name: MIC });
 
   /** Routes fetch: the transcription goes to `transcribe`, the chat to the stream given. */
@@ -6277,6 +6351,36 @@ describe("CopilotBubble: voice in", () => {
     delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
     window.matchMedia = originalMatchMedia;
     jest.restoreAllMocks();
+  });
+
+  describe("the privacy line by device", () => {
+    const NOTHING_STORED = "Nothing is stored in your browser.";
+    const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+    const privacyLine = () => screen.getByText(/^OpenAI writes the replies/).textContent ?? "";
+
+    afterEach(() => {
+      delete (navigator as unknown as { userAgent?: string }).userAgent;
+      delete (navigator as unknown as { gpu?: unknown }).gpu;
+    });
+
+    it("on a phone or tablet with WebGPU and a mic, still says nothing is stored in the browser", async () => {
+      Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
+      await openDrawer();
+
+      expect(micButton()).toBeInTheDocument();
+      expect(privacyLine()).toContain("transcribes voice clips (I don’t keep them).");
+      expect(privacyLine()).toContain(NOTHING_STORED);
+    });
+
+    it("on a desktop with WebGPU and a mic, does not say nothing is stored (the voice may be cached)", async () => {
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
+      await openDrawer();
+
+      expect(micButton()).toBeInTheDocument();
+      expect(privacyLine()).toContain("transcribes voice clips (I don’t keep them).");
+      expect(privacyLine()).not.toContain(NOTHING_STORED);
+    });
   });
 
   describe("the mic", () => {
@@ -6682,7 +6786,7 @@ describe("CopilotBubble: voice reply", () => {
   const SPOKEN_WORDS = "Walk me through your career.";
   const THINKING_LINE = "You asked out loud, so I’ll answer out loud.";
   const FALLBACK = "My voice couldn’t keep up on this device, so this one’s written out.";
-  const box = () => screen.queryByPlaceholderText(/ask about my work/i) as HTMLTextAreaElement | null;
+  const box = () => screen.queryByPlaceholderText(/ask a question/i) as HTMLTextAreaElement | null;
   const mic = () => screen.getByRole("button", { name: "Speak your question" });
   const engine = () => mockVoiceEngine!;
   const player = () => mockVoicePlayers[mockVoicePlayers.length - 1];
@@ -6722,6 +6826,11 @@ describe("CopilotBubble: voice reply", () => {
     await act(async () => engine().becomeReady());
     await flush();
     return user;
+  }
+
+  /** A desktop on mobile data (or Save-Data): the browser reports the connection; the pointer stays fine. */
+  function onMobileData(connection: { type?: string; saveData?: boolean } = { type: "cellular" }) {
+    Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
   }
 
   async function sendSpoken(user: ReturnType<typeof userEvent.setup>) {
@@ -6771,7 +6880,64 @@ describe("CopilotBubble: voice reply", () => {
     delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
     delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+    delete (navigator as unknown as { connection?: unknown }).connection;
     window.matchMedia = originalMatchMedia;
+  });
+
+  describe("the laptop note in the empty drawer", () => {
+    const NOTE = "Want to hear me speak? Ask me out loud on a laptop.";
+    const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+    const WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    const note = () => screen.queryByText(NOTE);
+
+    afterEach(() => {
+      delete (navigator as unknown as { userAgent?: string }).userAgent;
+      delete (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints;
+    });
+
+    function asHandheld() {
+      Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+      media["(pointer: coarse)"] = true;
+    }
+
+    it("shows under the starters on a phone or tablet with a mic", async () => {
+      asHandheld();
+      await openDrawer();
+
+      expect(note()).toBeInTheDocument();
+      // Under the list: after the last starter in the document order.
+      const last = screen.getByText(STARTER_PROMPTS[STARTER_PROMPTS.length - 1]);
+      expect(last.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("does not show on a computer, even with a mic", async () => {
+      Object.defineProperty(navigator, "userAgent", { value: WINDOWS_UA, configurable: true });
+      await openDrawer();
+
+      expect(screen.getByText(STARTER_PROMPTS[0])).toBeInTheDocument();
+      expect(note()).toBeNull();
+    });
+
+    it("does not show on a phone without mic support", async () => {
+      asHandheld();
+      delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+      await openDrawer();
+
+      expect(screen.getByText(STARTER_PROMPTS[0])).toBeInTheDocument();
+      expect(note()).toBeNull();
+    });
+
+    it("does not show once there are messages", async () => {
+      asHandheld();
+      const user = await openDrawer();
+      expect(note()).toBeInTheDocument();
+
+      await user.click(screen.getByText(STARTER_PROMPTS[0]));
+      await screen.findByText("I started in supply chain. Then data science.");
+
+      expect(note()).toBeNull();
+    });
   });
 
   describe("the privacy line", () => {
@@ -6971,8 +7137,8 @@ describe("CopilotBubble: voice reply", () => {
       await stream.release();
     });
 
-    it("on a phone, the first mic tap shows the offer while recording carries on; nothing downloads until “Speak replies”", async () => {
-      media["(pointer: coarse)"] = true;
+    it("on a computer on mobile data, the first mic tap shows the offer while recording carries on; nothing downloads until “Speak replies”", async () => {
+      onMobileData();
       await openDrawer();
       fireEvent.click(mic());
       await flush();
@@ -6988,8 +7154,8 @@ describe("CopilotBubble: voice reply", () => {
       expect(screen.queryByText(/I can answer out loud/)).toBeNull();
     });
 
-    it("on a phone, “Text is fine”: no speech for this reply, and no offer for the next spoken question", async () => {
-      media["(pointer: coarse)"] = true;
+    it("on a computer on mobile data, “Text is fine”: no speech for this reply, and no offer for the next spoken question", async () => {
+      onMobileData();
       const user = await openDrawer();
       await speakIntoBox();
       fireEvent.click(screen.getByRole("button", { name: "Text is fine" }));
@@ -7003,8 +7169,8 @@ describe("CopilotBubble: voice reply", () => {
       expect(engine().speak).not.toHaveBeenCalled();
     });
 
-    it("already cached, on a phone: no offer and no first-time step", async () => {
-      media["(pointer: coarse)"] = true;
+    it("already cached, on mobile data: no offer and no first-time step", async () => {
+      onMobileData();
       mockVoiceSupport.cached = true;
       const stream = pausingResponse([WAIT, deltaLine("Hello.")]);
       chatReplies.push(stream.response);
@@ -7352,6 +7518,123 @@ describe("CopilotBubble: voice reply", () => {
       expect(screen.getByText(FALLBACK)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "hear again" })).toBeNull();
       expect(engine().load).not.toHaveBeenCalled();
+    });
+
+    it("a desktop with Save-Data on: the first mic tap offers the download, and loads nothing", async () => {
+      onMobileData({ type: "wifi", saveData: true });
+      await openDrawer();
+      fireEvent.click(mic());
+      await flush();
+
+      expect(screen.getByText("I can answer out loud. It’s a one-off 172 MB download, best on Wi-Fi.")).toBeInTheDocument();
+      expect(engine().load).not.toHaveBeenCalled();
+    });
+
+    describe("on a phone or tablet (a coarse pointer, not Apple)", () => {
+      const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+      const PHONE_FALLBACK = "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.";
+      beforeEach(() => {
+        Object.defineProperty(navigator, "userAgent", { value: ANDROID_UA, configurable: true });
+        Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+        Object.defineProperty(navigator, "gpu", { value: { requestAdapter: jest.fn(async () => ({})) }, configurable: true });
+        media["(pointer: coarse)"] = true;
+      });
+      afterEach(() => {
+        delete (navigator as unknown as { userAgent?: string }).userAgent;
+        delete (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints;
+        delete (navigator as unknown as { gpu?: unknown }).gpu;
+      });
+
+      it("the first mic tap makes no offer and loads nothing, even on mobile data", async () => {
+        onMobileData();
+        await openDrawer();
+        fireEvent.click(mic());
+        await flush();
+
+        expect(screen.getByRole("button", { name: "Stop recording" })).toBeInTheDocument();
+        expect(screen.queryByText(/I can answer out loud/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Speak replies" })).toBeNull();
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().onProgress).not.toHaveBeenCalled();
+      });
+
+      it("the mic tap with the voice already cached still loads nothing and shows no first-time step", async () => {
+        mockVoiceSupport.cached = true;
+        await openDrawer();
+        await speakIntoBox();
+        await flush();
+
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(screen.queryByText(/First time only/)).toBeNull();
+      });
+
+      it("a spoken question: no out-loud line, no speech, and the phone line under the written reply", async () => {
+        const stream = pausingResponse([WAIT, deltaLine("I started in supply chain.")]);
+        chatReplies.push(stream.response);
+        const user = await openDrawer();
+        await speakIntoBox();
+        await sendSpoken(user);
+
+        expect(screen.queryByText(THINKING_LINE)).toBeNull();
+        await stream.release();
+
+        expect(screen.getByText(PHONE_FALLBACK)).toBeInTheDocument();
+        expect(screen.queryByText(FALLBACK)).toBeNull();
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().speak).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "hear again" })).toBeNull();
+      });
+
+      it("a typed question still gets a written reply with no voice at all", async () => {
+        const user = await openDrawer();
+        await user.type(box()!, "Typed question{Enter}");
+        await screen.findByText("I started in supply chain. Then data science.");
+
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().speak).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("on an iPhone or iPad", () => {
+      const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+      const IPHONE_FALLBACK = "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.";
+      beforeEach(() => {
+        Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
+        Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+        Object.defineProperty(navigator, "gpu", { value: { requestAdapter: jest.fn(async () => ({})) }, configurable: true });
+      });
+      afterEach(() => {
+        delete (navigator as unknown as { userAgent?: string }).userAgent;
+        delete (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints;
+        delete (navigator as unknown as { gpu?: unknown }).gpu;
+      });
+
+      it("the mic tap does not load the voice, even when the model is cached", async () => {
+        mockVoiceSupport.cached = true;
+        await openDrawer();
+        await speakIntoBox();
+        await flush();
+
+        expect(engine().load).not.toHaveBeenCalled();
+      });
+
+      it("a spoken question: no out-loud line, no speech, and the phone line under the written reply", async () => {
+        const stream = pausingResponse([WAIT, deltaLine("I started in supply chain.")]);
+        chatReplies.push(stream.response);
+        const user = await openDrawer();
+        await speakIntoBox();
+        await sendSpoken(user);
+
+        expect(screen.queryByText(THINKING_LINE)).toBeNull();
+        await stream.release();
+
+        expect(screen.getByText(IPHONE_FALLBACK)).toBeInTheDocument();
+        expect(screen.queryByText(FALLBACK)).toBeNull();
+        expect(screen.queryByText(/iPhone or iPad yet/)).toBeNull();
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().speak).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "hear again" })).toBeNull();
+      });
     });
 
     it("a stream error mid-reply stops the speech, and the error message is never spoken", async () => {

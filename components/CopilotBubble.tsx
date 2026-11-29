@@ -43,7 +43,9 @@ import {
   SpeakingStrip,
   SpokenTag,
   ThinkingVoiceLine,
+  LaptopVoiceNote,
   VoiceFallbackLine,
+  useHandheld,
   useVoiceReply,
 } from "@/components/VoiceReply";
 import { appendTranscript } from "@/lib/voice-input";
@@ -283,6 +285,8 @@ export default function CopilotBubble({
   const { cancel: cancelVoice, clearProblem: clearVoiceProblem } = voice;
   // Voice out: a spoken question's reply is read aloud by the voice in the browser (components/VoiceReply.tsx).
   const voiceReply = useVoiceReply();
+  // Spoken replies are for computers: on a phone or tablet the empty drawer says where to hear them.
+  const handheld = useHandheld();
   const {
     prime: primeVoiceReply,
     begin: beginVoiceReply,
@@ -478,7 +482,8 @@ export default function CopilotBubble({
           spotlightRef.current = { els: lit, timer };
         });
       };
-      // A role the Experience page is keeping hidden is shown first.
+      // A role the Experience page is keeping hidden is shown first (any other roles in the stop come with
+      // SHOW_EVENT: PassDesk lifts every pass it names).
       const shown = reveal(els[0]);
       if (shown) void shown.then(go);
       else go();
@@ -854,7 +859,7 @@ export default function CopilotBubble({
         moveTimerRef.current = setTimeout(() => {
           moveTimerRef.current = null;
           if (interactedRef.current) return;
-          const stops = groupStops(replyTargets, targetsById).map((s) => withPick(s, replyPick ?? undefined));
+          const stops = groupStops(replyTargets, targetsById, { groupRoles: true }).map((s) => withPick(s, replyPick ?? undefined));
           // A reply that picked articles goes to them; otherwise to a stop on this page if there is one.
           const i = replyPick ? stops.findIndex((s) => s.ids.includes("writing")) : firstStop(stops, window.location.pathname);
           const samePage = stops[i]?.path === window.location.pathname;
@@ -1439,6 +1444,7 @@ export default function CopilotBubble({
                 </li>
                 )}
               </ul>
+              {handheld && voice.supported && <LaptopVoiceNote />}
             </div>
           )}
 
@@ -1569,7 +1575,7 @@ export default function CopilotBubble({
                 {!streamingNow && pillTargets && pillTargets.length > 0 && (
                   <StopPills
                     // In the order the finished reply names them.
-                    stops={orderStops(groupStops(pillTargets, targetsById), msg.content, targetsById)}
+                    stops={orderStops(groupStops(pillTargets, targetsById, { groupRoles: true }), msg.content, targetsById)}
                     pathname={pathname}
                     onPick={(stop) => onStopClick(stop, msg.id)}
                   />
@@ -1697,11 +1703,13 @@ export default function CopilotBubble({
                 setInput(e.target.value);
               }}
               onKeyDown={handleKeyDown}
-              placeholder={mode === "fit" ? "Paste the job description…" : "Ask about my work…"}
+              placeholder={mode === "fit" ? "Paste the job description…" : "Ask a question…"}
               aria-label={mode === "fit" ? "Job description" : "Message"}
               disabled={busy && !boxLive}
               rows={1}
-              className="flex-1 resize-none overflow-y-auto border border-rule bg-paper px-3 py-2 font-mono text-[12.5px] text-ink placeholder:text-ink-faint transition-colors focus:border-amber focus:outline-none disabled:opacity-50"
+              // 16px on touch screens: iPhone Safari zooms the whole page into any text box under 16px when it's
+              // tapped, cutting off Send until the visitor pinches back out.
+              className="flex-1 resize-none overflow-y-auto border border-rule bg-paper px-3 py-2 font-mono text-[12.5px] text-ink placeholder:text-ink-faint transition-colors focus:border-amber focus:outline-none disabled:opacity-50 [@media(pointer:coarse)]:text-[16px]"
               style={{ minHeight: mode === "fit" ? "96px" : "36px", maxHeight: mode === "fit" ? "220px" : "120px" }}
             />
             )}

@@ -68,11 +68,11 @@ function Desk({
   footer,
 }: {
   list?: Pass[];
-  initial?: string | null;
+  initial?: string[];
   onPick?: (slug: string) => void;
   footer?: ReactNode;
 }) {
-  const [picked, setPicked] = useState<string | null>(initial === undefined ? (list.at(-1)?.slug ?? null) : initial);
+  const [picked, setPicked] = useState<string[]>(initial ?? (list.at(-1) ? [list.at(-1)!.slug] : []));
   return (
     <StaffPasses
       passes={list}
@@ -80,7 +80,7 @@ function Desk({
       picked={picked}
       onPick={(slug) => {
         onPick?.(slug);
-        setPicked(slug);
+        setPicked([slug]);
       }}
       footer={footer}
     />
@@ -239,14 +239,14 @@ describe("StaffPasses", () => {
 
   describe("controlled pick", () => {
     it("shows whichever pass the parent says is picked, not the newest", () => {
-      render(<StaffPasses passes={passes} name={NAME} picked="jobtech" onPick={() => {}} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={["jobtech"]} onPick={() => {}} />);
       expect(tabFor("jobtech")).toHaveAttribute("aria-selected", "true");
       expect(tabFor("mastercard")).toHaveAttribute("aria-selected", "false");
     });
 
     it("reports a click to the parent with the pass's slug, and leaves the pick where the parent put it", () => {
       const onPick = jest.fn();
-      render(<StaffPasses passes={passes} name={NAME} picked="mastercard" onPick={onPick} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={["mastercard"]} onPick={onPick} />);
       fireEvent.click(tabFor("toyota-tsusho"));
       expect(onPick).toHaveBeenCalledTimes(1);
       expect(onPick).toHaveBeenCalledWith("toyota-tsusho");
@@ -255,7 +255,7 @@ describe("StaffPasses", () => {
     });
 
     it("with no pick given, shows nothing picked", () => {
-      render(<StaffPasses passes={passes} name={NAME} picked={null} onPick={() => {}} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={() => {}} />);
       expect(selected()).toHaveLength(0);
       expect(tabs().every((t) => t.tabIndex === -1)).toBe(true);
     });
@@ -455,7 +455,7 @@ describe("StaffPasses", () => {
 
     it("reports an arrow move to the parent as the neighbour's slug and focuses it, leaving the pick to the parent", () => {
       const onPick = jest.fn();
-      render(<StaffPasses passes={passes} name={NAME} picked="mastercard" onPick={onPick} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={["mastercard"]} onPick={onPick} />);
       fireEvent.keyDown(tabFor("mastercard"), { key: "ArrowLeft" });
       expect(onPick).toHaveBeenCalledWith("ema");
       expect(document.activeElement).toBe(tabFor("ema"));
@@ -464,7 +464,7 @@ describe("StaffPasses", () => {
 
     it("moves from no pick to the oldest pass with ArrowRight", () => {
       const onPick = jest.fn();
-      render(<StaffPasses passes={passes} name={NAME} picked={null} onPick={onPick} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={onPick} />);
       fireEvent.keyDown(screen.getByRole("tablist"), { key: "ArrowRight" });
       expect(onPick).toHaveBeenCalledWith("toyota-tsusho");
     });
@@ -581,8 +581,100 @@ describe("StaffPasses", () => {
     });
 
     it("hangs no lanyard when nothing is picked", () => {
-      render(<StaffPasses passes={passes} name={NAME} picked={null} onPick={() => {}} />);
+      render(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={() => {}} />);
       expect(lanyards()).toHaveLength(0);
+    });
+  });
+
+  describe("several picked passes", () => {
+    const lanyardOf = (slug: string) => tabFor(slug).querySelector<HTMLElement>(".lanyard");
+    const tablist = () => screen.getByRole("tablist");
+
+    it("lifts every picked pass, with a lanyard on each, and leaves the rest down", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["jobtech", "mastercard"]} onPick={() => {}} />);
+      expect(tabFor("jobtech")).toHaveAttribute("aria-selected", "true");
+      expect(tabFor("mastercard")).toHaveAttribute("aria-selected", "true");
+      expect(selected()).toHaveLength(2);
+      expect(tabFor("jobtech").style.getPropertyValue("--rot")).toBe("0deg");
+      expect(tabFor("mastercard").style.getPropertyValue("--rot")).toBe("0deg");
+      expect(tabFor("ema")).toHaveAttribute("aria-selected", "false");
+      expect(lanyards()).toHaveLength(2);
+      expect(lanyardOf("jobtech")).not.toBeNull();
+      expect(lanyardOf("mastercard")).not.toBeNull();
+      expect(lanyardOf("ema")).toBeNull();
+    });
+
+    it("raises every picked pass above the rest", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["toyota-tsusho", "ema"]} onPick={() => {}} />);
+      expect(tabFor("toyota-tsusho").style.zIndex).toBe("20");
+      expect(tabFor("ema").style.zIndex).toBe("20");
+      expect(tabFor("jobtech").style.zIndex).toBe("2");
+    });
+
+    it("shows the highlight of every picked pass, not only one", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["toyota-tsusho", "ema"]} onPick={() => {}} />);
+      expect(within(tabFor("toyota-tsusho")).getByText("~25%")).toBeInTheDocument();
+      expect(within(tabFor("ema")).getByText("4 yrs 4 mos")).toBeInTheDocument();
+    });
+
+    it("gives only the lead pass a tab stop: the newest picked one, in desk order", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["jobtech", "mastercard"]} onPick={() => {}} />);
+      expect(tabFor("mastercard")).toHaveAttribute("tabindex", "0");
+      expect(tabFor("jobtech")).toHaveAttribute("tabindex", "-1");
+      expect(tabs().filter((t) => t.tabIndex === 0)).toEqual([tabFor("mastercard")]);
+    });
+
+    it("picks the lead by desk order, not by the order the picks were given in", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["mastercard", "toyota-tsusho"]} onPick={() => {}} />);
+      expect(tabFor("mastercard")).toHaveAttribute("tabindex", "0");
+      expect(tabFor("toyota-tsusho")).toHaveAttribute("tabindex", "-1");
+    });
+
+    it("marks the tablist multiselectable only while more than one pass is picked", () => {
+      const { rerender } = render(<StaffPasses passes={passes} name={NAME} picked={["jobtech", "ema"]} onPick={() => {}} />);
+      expect(tablist()).toHaveAttribute("aria-multiselectable", "true");
+      rerender(<StaffPasses passes={passes} name={NAME} picked={["ema"]} onPick={() => {}} />);
+      expect(tablist()).not.toHaveAttribute("aria-multiselectable");
+      rerender(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={() => {}} />);
+      expect(tablist()).not.toHaveAttribute("aria-multiselectable");
+    });
+
+    it("moves from the pass with focus on an arrow key, not from the lead, and picks just that one", () => {
+      const onPick = jest.fn();
+      render(<StaffPasses passes={passes} name={NAME} picked={["toyota-tsusho", "mastercard"]} onPick={onPick} />);
+      fireEvent.keyDown(tabFor("toyota-tsusho"), { key: "ArrowRight" });
+      expect(onPick).toHaveBeenCalledTimes(1);
+      expect(onPick).toHaveBeenCalledWith("jobtech");
+      expect(document.activeElement).toBe(tabFor("jobtech"));
+    });
+
+    it("moves from the lead when the arrow key is pressed on the tablist itself", () => {
+      const onPick = jest.fn();
+      render(<StaffPasses passes={passes} name={NAME} picked={["toyota-tsusho", "mastercard"]} onPick={onPick} />);
+      fireEvent.keyDown(tablist(), { key: "ArrowLeft" });
+      expect(onPick).toHaveBeenCalledWith("ema");
+    });
+
+    it("leaves a single pass picked after an arrow key, when the parent takes the pick", () => {
+      render(<Desk initial={["jobtech", "mastercard"]} />);
+      fireEvent.keyDown(tabFor("jobtech"), { key: "ArrowLeft" });
+      expect(selected()).toEqual([tabFor("toyota-tsusho")]);
+      expect(lanyards()).toHaveLength(1);
+      expect(tablist()).not.toHaveAttribute("aria-multiselectable");
+    });
+
+    it("picks a single pass on click, even while several are picked", () => {
+      render(<Desk initial={["jobtech", "mastercard"]} />);
+      fireEvent.click(tabFor("ema"));
+      expect(selected()).toEqual([tabFor("ema")]);
+      expect(tabFor("ema")).toHaveAttribute("tabindex", "0");
+      expect(tabFor("mastercard")).toHaveAttribute("tabindex", "-1");
+    });
+
+    it("ignores a picked slug that matches no pass, beside the real ones", () => {
+      render(<StaffPasses passes={passes} name={NAME} picked={["ghost", "ema"]} onPick={() => {}} />);
+      expect(selected()).toEqual([tabFor("ema")]);
+      expect(lanyards()).toHaveLength(1);
     });
   });
 
@@ -684,7 +776,15 @@ describe("StaffPasses", () => {
     it("centres the pass picked on load, not the newest, when it is not the last", () => {
       stubLayout(ROW);
       const scrollTo = stubScrollTo();
-      render(<Desk initial="ema" />);
+      render(<Desk initial={["ema"]} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ left: centredLeft("ema"), behavior: "auto" });
+    });
+
+    it("centres the newest picked pass when several are picked, not the oldest", () => {
+      stubLayout(ROW);
+      const scrollTo = stubScrollTo();
+      render(<Desk initial={["toyota-tsusho", "ema"]} />);
       expect(scrollTo).toHaveBeenCalledTimes(1);
       expect(scrollTo).toHaveBeenCalledWith({ left: centredLeft("ema"), behavior: "auto" });
     });
@@ -729,16 +829,16 @@ describe("StaffPasses", () => {
     it("does not scroll when nothing is picked", () => {
       stubLayout(ROW);
       const scrollTo = stubScrollTo();
-      const { rerender } = render(<StaffPasses passes={passes} name={NAME} picked={null} onPick={() => {}} />);
-      rerender(<StaffPasses passes={passes} name={NAME} picked={null} onPick={() => {}} />);
+      const { rerender } = render(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={() => {}} />);
+      rerender(<StaffPasses passes={passes} name={NAME} picked={[]} onPick={() => {}} />);
       expect(scrollTo).not.toHaveBeenCalled();
     });
 
     it("does not scroll when the picked slug matches no pass", () => {
       stubLayout(ROW);
       const scrollTo = stubScrollTo();
-      const { rerender } = render(<StaffPasses passes={passes} name={NAME} picked="not-a-pass" onPick={() => {}} />);
-      rerender(<StaffPasses passes={passes} name={NAME} picked="also-not-a-pass" onPick={() => {}} />);
+      const { rerender } = render(<StaffPasses passes={passes} name={NAME} picked={["not-a-pass"]} onPick={() => {}} />);
+      rerender(<StaffPasses passes={passes} name={NAME} picked={["also-not-a-pass"]} onPick={() => {}} />);
       expect(scrollTo).not.toHaveBeenCalled();
     });
   });

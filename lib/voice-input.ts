@@ -107,8 +107,41 @@ export const MIN_SPEECH_MS = 200;
 export const END_PAUSE_MS = 1_300;
 /** No speech at all for this long: stop and say so, without sending anything. */
 export const NO_SPEECH_MS = 7_000;
+/**
+ * The second way to hear that they've finished, whatever the loudness: speech is bumpy and a fan is smooth. Each
+ * syllable swings the loudness up and down several times a second, while a fan barely moves, even one the browser
+ * has turned up. Safari on a Mac runs its own voice processing on the mic and can raise the gain in a pause whatever
+ * we ask (autoGainControl), lifting a loud fan back over the pause point above, so the pause was heard many seconds
+ * late (bug: Titus's laptop, loud fan, 2026-11-29). So once they've spoken, the last STEADY_WINDOW_MS of loudness is
+ * checked too: if it varies by less than STEADY_SPREAD (standard deviation over mean) for END_PAUSE_MS, they're done.
+ */
+export const STEADY_WINDOW_MS = 600;
+/**
+ * A fan's jitter (peaks about 1.16 times its quietest moment) spreads well under this; speech, even a voice only
+ * 1.33 times over a loud fan, swings well over it.
+ */
+export const STEADY_SPREAD = 0.08;
+/**
+ * Smooth only counts as finished when it is also clearly quieter than their voice: under this fraction of the speaking
+ * level. A fan Safari has turned up still sits well under the voice (about two thirds of it), while a held "uhhh" at
+ * speaking volume, which can be just as smooth, must not end the clip mid-word.
+ */
+export const STEADY_UNDER_VOICE = 0.75;
 
 export type Hearing = "waiting" | "speaking" | "pause" | "done" | "nothing";
+
+/** The average loudness of a run of frames. */
+function mean(frames: { level: number }[]): number {
+  return frames.reduce((n, f) => n + f.level, 0) / frames.length;
+}
+
+/** How much a run of loudness varies: its standard deviation over its mean (0 when it's all silence). */
+function spread(frames: { level: number }[]): number {
+  const m = mean(frames);
+  if (m <= 0) return 0;
+  const variance = frames.reduce((n, f) => n + (f.level - m) ** 2, 0) / frames.length;
+  return Math.sqrt(variance) / m;
+}
 
 /** Root mean square of one frame of samples (-1 to 1): how loud it is. */
 export function rms(samples: ArrayLike<number>): number {
@@ -130,6 +163,9 @@ export function createHearing(startedAt: number) {
   let lastLoud: number | null = null;
   // The visitor's speaking level: a peak over the frames counted as speech that only rises (see SPEECH_LEVEL_ATTACK_HALF_LIFE_MS).
   let speakingLevel = 0;
+  // The last STEADY_WINDOW_MS of loudness, and since when it has been steady (see STEADY_SPREAD).
+  const recent: { at: number; level: number }[] = [];
+  let steadySince: number | null = null;
   return {
     hear(level: number, now: number): Hearing {
       const frameMs = Math.max(0, now - lastFrame);
@@ -155,6 +191,22 @@ export function createHearing(startedAt: number) {
       }
       const spoke = speechMs >= MIN_SPEECH_MS;
       if (!spoke) return now - startedAt >= NO_SPEECH_MS ? "nothing" : loud ? "speaking" : "waiting";
+      // Smooth for END_PAUSE_MS after speech: a fan, however loud, so they've finished.
+      recent.push({ at: now, level });
+      // Drop a frame only once the one after it is a whole window old, so what's kept always covers STEADY_WINDOW_MS
+      // however far apart the frames come (a busy or throttled tab can space them out past 50 ms).
+      while (recent.length > 1 && now - recent[1].at >= STEADY_WINDOW_MS) recent.shift();
+      if (
+        recent.length >= 2 &&
+        now - recent[0].at >= STEADY_WINDOW_MS &&
+        spread(recent) < STEADY_SPREAD &&
+        mean(recent) < STEADY_UNDER_VOICE * speakingLevel
+      ) {
+        steadySince ??= now;
+        if (now - steadySince >= END_PAUSE_MS) return "done";
+      } else {
+        steadySince = null;
+      }
       if (loud) return "speaking";
       return lastLoud !== null && now - lastLoud >= END_PAUSE_MS ? "done" : "pause";
     },

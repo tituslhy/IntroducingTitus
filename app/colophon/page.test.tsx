@@ -332,15 +332,23 @@ describe("ColophonPage spoken replies", () => {
     return label.nextElementSibling as HTMLElement;
   };
 
-  it("the Voice entry says a spoken question is answered out loud, written to be heard, and a typed one stays text", () => {
+  it("the Voice entry says a spoken question is answered out loud on a laptop, and that spoken replies work on computers only", () => {
     render(<ColophonPage />);
 
     const text = voiceEntry().textContent ?? "";
-    expect(text).toMatch(/Ask out loud and I answer out loud/);
+    expect(text).toMatch(/On a laptop or desktop, ask out loud and I answer out loud\. Spoken replies work on computers only/);
+    expect(text).not.toMatch(/Ask out loud and I answer out loud/);
     expect(text).toMatch(/plain sentences, no lists, tables or links, kept short/);
     // A prompt's word budget is a setting, not a number a script produced (the colophon's rule).
     expect(text).not.toMatch(/\d+\s+words/);
     expect(text).toMatch(/type the next one and it comes back as text/);
+  });
+
+  it("the Voice entry says a phone or tablet can still ask out loud, and gets the reply written out", () => {
+    render(<ColophonPage />);
+
+    const text = voiceEntry().textContent ?? "";
+    expect(text).toMatch(/on a phone or tablet you can still ask out loud, and I write the answer out/);
   });
 
   it("the Voice entry says spoken replies are made on your device and their audio never touches a server", () => {
@@ -358,8 +366,17 @@ describe("ColophonPage spoken replies", () => {
 
     const text = voiceEntry().textContent ?? "";
     expect(text).toMatch(/downloaded once from Hugging Face \(172 MB\) and kept in your browser’s cache/);
-    expect(text).toMatch(/on a phone I ask first/);
+    expect(text).toMatch(/on mobile data or Save-Data I ask first/);
+    expect(text).not.toMatch(/on a phone I ask first/);
     expect(text).toMatch(/without WebGPU it stays as text/);
+  });
+
+  it("the Voice entry closes on the phones and tablets it is untested on, and invites a laptop", () => {
+    render(<ColophonPage />);
+
+    const text = voiceEntry().textContent ?? "";
+    expect(text).toMatch(/Other phones and tablets are untested/);
+    expect(text).toMatch(/Want to hear me\? Ask me out loud on a laptop\./);
   });
 
   it("the Voice entry tells the patch story: NaN silence from overflowing averages, the crackle, and 326 MB too big for the iPhone", () => {

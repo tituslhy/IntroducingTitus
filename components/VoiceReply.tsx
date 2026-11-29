@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { DOWNLOAD_MB, MODEL_FILE_URL } from "@/lib/voice-reply/config";
+import { DOWNLOAD_MB, KOKORO_MODEL, MODEL_FILE_URL } from "@/lib/voice-reply/config";
+import { clearSpeaking, markSpeaking, tabStorage, voiceOffAfterCrash } from "@/lib/voice-reply/crash-guard";
 import { getVoiceEngine, type SpokenAudio } from "@/lib/voice-reply/engine";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import { createReplyPlayer, type PlayerContext, type ReplyPlayer } from "@/lib/voice-reply/player";
 import { speakableSentences, type Sentence } from "@/lib/voice-reply/speakable";
-import { canSpeak, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
+import { canSpeak, clearVoiceCache, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
 
 // ---------------------------------------------------------------------------
 // Voice reply in Ask Titus (spec: docs/superpowers/specs/2026-11-28-voice-reply-design.md; mocks in
@@ -59,8 +60,9 @@ export interface VoiceReply {
   /** Whether this browser may speak at all (WebGPU, and the voice hasn't failed this visit). */
   supported: boolean;
   /**
-   * Whether this device has WebGPU, so the voice may be downloaded: unlike `supported`, a failure never turns it
-   * off (the model may already be in the browser's cache), which is what the privacy line needs.
+   * Whether this is a computer with WebGPU, so the voice may be downloaded: unlike `supported`, a failure never turns
+   * it off (the model may already be in the browser's cache), which is what the privacy line needs. False on a phone
+   * or tablet, which never downloads the voice and clears one left from before.
    */
   deviceCanSpeak: boolean;
 }
@@ -142,6 +144,9 @@ function createController(ui: UI) {
   let loading: Promise<void> | null = null;
   let maxFraction = 0;
   let voiceFailed = false;
+  /** An earlier page in this tab died while speaking (lib/voice-reply/crash-guard): read once, before this one speaks. */
+  let offAfterCrash: boolean | null = null;
+  const crashedBefore = () => (offAfterCrash ??= voiceOffAfterCrash(tabStorage()));
   let offerOpen = false;
   let accepted = false;
   let declined = false;
@@ -163,11 +168,16 @@ function createController(ui: UI) {
     env ??= (async () => {
       const nav = typeof navigator === "undefined" ? undefined : navigator;
       const [speak, cached] = await Promise.all([
+        // Computers only: on an iPhone the voice ran Safari out of memory on long replies and it reloaded the page
+        // (bug-reports/[Done] 2026-11-29-iphone-safari-refreshes-during-voice-reply.md), and other phones and tablets are
+        // untested, so on any of them replies are written out and the voice is never downloaded (isHandheld).
         // No @webgpu/types here: canSpeak only needs `gpu.requestAdapter`.
-        nav ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
+        nav && !isHandheld() ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
         isVoiceCached(typeof caches === "undefined" ? undefined : caches, MODEL_FILE_URL),
       ]);
-      if (!speak) ui.noVoice();
+      // After a crash mid-speech the voice stays off for the visit: replies are written out, as on a failure.
+      if (crashedBefore()) voiceFailed = true;
+      if (!speak || voiceFailed) ui.noVoice();
       const coarsePointer =
         typeof window !== "undefined" && typeof window.matchMedia === "function"
           ? !!window.matchMedia("(pointer: coarse)")?.matches
@@ -219,8 +229,10 @@ function createController(ui: UI) {
    * so a page that will never play doesn't take the phone's audio (pausing the visitor's music) for nothing.
    */
   function canPlay(): boolean {
+    // A phone or tablet never speaks (see checkEnv): don't take its audio even before the check has answered.
+    if (isHandheld()) return false;
     const device = known ? known.speak : hasGpu();
-    return device && !declined && !voiceFailed && engine().state !== "failed";
+    return device && !declined && !voiceFailed && !crashedBefore() && engine().state !== "failed";
   }
 
   /**
@@ -244,6 +256,7 @@ function createController(ui: UI) {
     if (player) {
       player.stop();
       player = null;
+      clearSpeaking(tabStorage());
     }
     // Safe on an idle engine; and the page's one engine may already be speaking for an earlier mount of the drawer.
     engine().cancelAll();
@@ -255,6 +268,7 @@ function createController(ui: UI) {
       player.stop();
       player = null;
     }
+    clearSpeaking(tabStorage());
     engine().cancelAll();
     clearHighlight();
     setMode("failed", "failed");
@@ -309,6 +323,8 @@ function createController(ui: UI) {
       }
     }
     if (!ctx) return fail();
+    // Read before this page leaves its own mark, so the mark is never taken for an earlier page's.
+    if (crashedBefore()) return fail();
     const p = createReplyPlayer(ctx as unknown as PlayerContext, {
       onSentence: (index) => {
         if (player !== p) return;
@@ -318,6 +334,7 @@ function createController(ui: UI) {
         if (player !== p) return;
         p.stop();
         player = null;
+        clearSpeaking(tabStorage());
         clearHighlight();
         setMode("done", "done");
       },
@@ -328,6 +345,8 @@ function createController(ui: UI) {
     });
     player = p;
     r.sent = 0;
+    // Wiped when it stops (halt, fail, done) or the page closes normally (pagehide): left behind only by a crash.
+    markSpeaking(tabStorage());
     setMode("speaking", "speaking");
     flush(r.finished);
   }
@@ -492,6 +511,17 @@ export function useVoiceReply(): VoiceReply {
     })
   );
   useEffect(() => () => ctl.dispose(), [ctl]);
+  // A phone or tablet never speaks: give back the voice it may have downloaded before that rule (see clearVoiceCache).
+  const handheld = useHandheld();
+  useEffect(() => {
+    if (handheld) void clearVoiceCache(typeof caches === "undefined" ? undefined : caches, KOKORO_MODEL);
+  }, [handheld]);
+  // A reload or a link away while speaking is not a crash: wipe the mark (lib/voice-reply/crash-guard).
+  useEffect(() => {
+    const onHide = () => clearSpeaking(tabStorage());
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, []);
 
   const status = useMemo(() => (view ? { ...view, ...download } : null), [view, download]);
   return useMemo(
@@ -507,9 +537,11 @@ export function useVoiceReply(): VoiceReply {
       noteInteraction: ctl.noteInteraction,
       status,
       supported: gpu && !noVoice,
-      deviceCanSpeak: gpu,
+      // A phone or tablet never downloads the voice (and clears one left from before), so its privacy line keeps
+      // "Nothing is stored in your browser".
+      deviceCanSpeak: gpu && !handheld,
     }),
-    [ctl, status, gpu, noVoice]
+    [ctl, status, gpu, noVoice, handheld]
   );
 }
 
@@ -597,6 +629,33 @@ export function isAppleTouchDevice(): boolean {
   if (typeof navigator === "undefined") return false;
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
+
+/**
+ * A phone or tablet: an iPhone or iPad, or any device whose main pointer is a finger (a laptop with a touchscreen
+ * still has a fine pointer). Spoken replies are for computers only, so here they are written out.
+ */
+export function isHandheld(): boolean {
+  if (typeof window === "undefined") return false;
+  if (isAppleTouchDevice()) return true;
+  try {
+    return typeof window.matchMedia === "function" && !!window.matchMedia("(pointer: coarse)")?.matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this is a phone or tablet (isHandheld), false on the server; it doesn't change while the page is open. */
+export function useHandheld(): boolean {
+  return useSyncExternalStore(noSubscribe, isHandheld, () => false);
+}
+
+/** In the empty drawer on a phone or tablet, by the mic: where to go to hear the voice. */
+export const LaptopVoiceNote = () => (
+  <p className="mt-3 flex items-center gap-1.5 font-mono text-[10.5px] italic text-ink-soft">
+    <SpeakerIcon className="flex-shrink-0 text-amber" />
+    <span>Want to hear me speak? Ask me out loud on a laptop.</span>
+  </p>
+);
 
 /** Filled buttons flip their background on hover: no colour transition, which would fade through grey. */
 const FILLED_BUTTON =
@@ -736,9 +795,11 @@ export const HearAgainButton = ({ onClick }: { onClick: () => void }) => (
   </button>
 );
 
-/** Under a spoken question's reply when the voice couldn't do it. */
+/** Under a spoken question's reply when the voice couldn't do it (on a phone or tablet it never speaks). */
 export const VoiceFallbackLine = () => (
   <p role="status" className="mt-2 font-serif text-[13px] italic leading-[1.4] text-[oklch(0.52_0.14_55)]">
-    My voice couldn’t keep up on this device, so this one’s written out.
+    {isHandheld()
+      ? "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out."
+      : "My voice couldn’t keep up on this device, so this one’s written out."}
   </p>
 );

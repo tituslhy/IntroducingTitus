@@ -62,7 +62,8 @@ export function fanPose(i: number, n: number): { rot: number; top: number; leftP
 
 /**
  * Every staff pass I've worn, fanned out oldest-left on a desk. Picking one up lifts it, rings it in its
- * company's colour and swaps its dates for its highlight. Which pass is picked is up to the parent (PassDesk).
+ * company's colour and swaps its dates for its highlight. Which passes are picked is up to the parent (PassDesk):
+ * usually one, several when Ask Titus names several roles.
  */
 export default function StaffPasses({
   passes,
@@ -73,26 +74,32 @@ export default function StaffPasses({
 }: {
   passes: Pass[]
   name: { preferred: string; full: string }
-  picked: string | null
+  /** The picked passes' slugs: usually one; several when Ask Titus picked them up together. */
+  picked: string[]
   onPick: (slug: string) => void
   /** Sits under the desk, on the right: PassDesk's "Show all roles" switch. */
   footer?: React.ReactNode
 }) {
-  // On phones the passes are a swipe row. Bring the picked pass to its middle: at once on load (so it opens on
+  // The pass that holds the keyboard's one tab stop and that a phone's swipe row centres: the newest picked one.
+  const lead = [...passes].reverse().find((p) => picked.includes(p.slug))?.slug ?? null
+
+  // On phones the passes are a swipe row. Bring the lead pass to its middle: at once on load (so it opens on
   // the pass that's picked, not the oldest), and smoothly after that, unless reduced motion is asked for.
   const row = useRef<HTMLDivElement>(null)
   const firstScroll = useRef(true)
   useEffect(() => {
     const r = row.current
-    const el = r && Array.from(r.children).find((c): c is HTMLElement => c.id === `pass-${picked}`)
+    const el = r && Array.from(r.children).find((c): c is HTMLElement => c.id === `pass-${lead}`)
     if (!r || !el || r.scrollWidth <= r.clientWidth || typeof r.scrollTo !== 'function') return
     const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     r.scrollTo({ left: el.offsetLeft - r.clientWidth / 2 + el.offsetWidth / 2, behavior: firstScroll.current || reduce ? 'auto' : 'smooth' })
     firstScroll.current = false
-  }, [picked])
+  }, [lead])
 
   const onKey = (e: KeyboardEvent) => {
-    const i = passes.findIndex((p) => p.slug === picked)
+    // From the pass with focus; arrows always pick a single pass.
+    const focused = passes.findIndex((p) => `pass-${p.slug}` === (e.target as HTMLElement).id)
+    const i = focused !== -1 ? focused : passes.findIndex((p) => p.slug === lead)
     const next = e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowRight' ? i + 1 : -2
     if (next === -2) return
     e.preventDefault()
@@ -114,12 +121,13 @@ export default function StaffPasses({
         ref={row}
         role="tablist"
         aria-label="One staff pass per role"
+        aria-multiselectable={picked.length > 1 || undefined}
         onKeyDown={onKey}
         className="relative mx-[46px] mt-14 h-[410px] max-[820px]:mt-8 max-[820px]:-mx-4 max-[820px]:flex max-[820px]:h-auto max-[820px]:snap-x max-[820px]:snap-mandatory max-[820px]:gap-3.5 max-[820px]:overflow-x-auto max-[820px]:px-4 max-[820px]:pb-2.5 max-[820px]:pt-16"
       >
         {passes.map((p, i) => {
           const pose = fanPose(i, passes.length)
-          const on = picked === p.slug
+          const on = picked.includes(p.slug)
           return (
             <button
               key={p.slug}
@@ -128,7 +136,7 @@ export default function StaffPasses({
               role="tab"
               aria-selected={on}
               aria-controls={`role-${p.slug}`}
-              tabIndex={on ? 0 : -1}
+              tabIndex={p.slug === lead ? 0 : -1}
               aria-label={`${p.short}, ${p.role}, ${p.from} to ${p.to ?? 'present'}`}
               onClick={() => onPick(p.slug)}
               className="staff-pass absolute h-[320px] w-[220px] border-0 bg-transparent p-0 text-left font-serif focus-visible:outline-none max-[820px]:relative max-[820px]:!left-auto max-[820px]:!top-0 max-[820px]:flex-none max-[820px]:snap-center"

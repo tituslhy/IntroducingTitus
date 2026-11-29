@@ -33,17 +33,40 @@ export type Stop = {
 /** The periodic table's anchor on /about, around its chapter row and tiles (components/about/PeriodicTable). */
 export const TABLE_ID = 'stack'
 
+/** The Experience page's list of roles under the desk (components/experience/PassDesk). */
+export const ROLE_LIST_ID = 'experience-roles'
+
+/** A role on the Experience page: its anchor is `role-<slug>`. */
+export const isRoleId = (id: string) => id.startsWith('role-')
+
 /**
  * Groups a reply's targets into stops, in order. Every tool tile goes into one stop (the periodic table,
  * "TigerGraph, Neo4j") where the first tool was named; anything else is its own stop. Unknown ids are dropped.
+ * With `groupRoles`, every role goes into one stop too, where the first was named ("Illumina, 2023 & United
+ * Overseas Bank, 2025"), so the Experience page lifts all their passes at once; one role scrolls to itself,
+ * several to the list they're shown in. The tour leaves it off: it picks up its passes one by one.
  */
-export function groupStops(ids: string[], byId: Map<string, StopTarget>): Stop[] {
+export function groupStops(ids: string[], byId: Map<string, StopTarget>, opts: { groupRoles?: boolean } = {}): Stop[] {
   const stops: Stop[] = []
   let tools: Stop | null = null
+  let roles: Stop | null = null
   for (const id of ids) {
     const t = byId.get(id)
     if (!t) continue
     const page = t.page ?? t.label
+    if (opts.groupRoles && isRoleId(id)) {
+      if (roles) {
+        if (!roles.ids.includes(id)) {
+          roles.ids.push(id)
+          roles.label = `${roles.label} & ${t.label}`
+          roles.scrollId = ROLE_LIST_ID
+        }
+        continue
+      }
+      roles = { ids: [id], path: t.path, page, label: t.label, scrollId: id }
+      stops.push(roles)
+      continue
+    }
     if (t.tool) {
       if (tools) {
         if (!tools.ids.includes(id)) {
