@@ -92,12 +92,10 @@ it("is ready once the model and tokenizer are in", async () => {
   expect(posted.some((m) => m.type === "ready")).toBe(true);
 });
 
-it("loads the model on WebGPU with lazily released buffers, so a long reply does not grow GPU memory", () => {
+it("loads the model with basic graph optimisations and the runtime's default WebGPU settings (lazyRelease crashed iPhone Safari)", () => {
   expect(modelOptions).not.toBeNull();
-  expect(modelOptions!.session_options).toEqual({
-    graphOptimizationLevel: "basic",
-    executionProviders: [{ name: "webgpu", storageBufferCacheMode: "lazyRelease" }],
-  });
+  expect(modelOptions!.session_options).toEqual({ graphOptimizationLevel: "basic" });
+  expect(modelOptions!.session_options).not.toHaveProperty("executionProviders");
 });
 
 it("speaks every chunk kokoro splits a sentence into, as one clip", async () => {

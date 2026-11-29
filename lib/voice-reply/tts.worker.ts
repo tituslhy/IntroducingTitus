@@ -58,14 +58,9 @@ function load(): Promise<KokoroTTS> {
             dtype: KOKORO_DTYPE,
             device: "webgpu",
             progress_callback,
-            session_options: {
-              graphOptimizationLevel: "basic",
-              // Every sentence is a different length, so its GPU buffers come in new sizes. By default the runtime
-              // keeps freed buffers to reuse, rounded up to size buckets, for as long as the voice lives: sentence
-              // after sentence the GPU memory only grows, and on an iPhone a long reply ran Safari out of memory (it
-              // reloads the page). "lazyRelease" frees them at the end of each run instead.
-              executionProviders: [{ name: "webgpu", storageBufferCacheMode: "lazyRelease" }],
-            },
+            // No WebGPU execution-provider options here: storageBufferCacheMode "lazyRelease" (tried 2026-11-29 for the
+            // iPhone reload) made iPhone Safari die on the very first sentence, even "Hello". Keep the runtime's default.
+            session_options: { graphOptimizationLevel: "basic" },
           }),
           AutoTokenizer.from_pretrained(KOKORO_MODEL, { progress_callback }),
         ]);
