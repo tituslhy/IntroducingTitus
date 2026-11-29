@@ -447,11 +447,14 @@ export default function ColophonPage() {
                   , with what changed and why.
                 </p>
                 <p className={`${prose} mt-4`}>
-                  Long replies are still a problem on the iPhone: Safari can reload the page while the voice is
-                  working, and I haven&rsquo;t found why yet. So the drawer leaves one mark in this tab&rsquo;s
-                  session storage while I speak and wipes it when I stop. If a page opens with the mark still there,
-                  the last one died mid-sentence, so the voice stays off for the rest of the visit and I write my
-                  replies out. Closing the tab clears it.
+                  Long replies were the wall I couldn&rsquo;t get past. Short ones spoke fine on the iPhone, but a long
+                  one ran Safari out of memory partway through and it reloaded the page, conversation and all. So on an
+                  iPhone or iPad I don&rsquo;t speak my replies yet: you can still ask out loud, and I write the answer
+                  out, and the voice is never downloaded there. Everywhere else, long sentences are made in pieces of a
+                  clause or two, and as a safety net the drawer leaves one mark in this tab&rsquo;s session storage while
+                  I speak and wipes it when I stop. If a page opens with the mark still there, the last one died
+                  mid-sentence, so the voice stays off for the rest of the visit and I write my replies out. Closing the
+                  tab clears it.
                 </p>
                 </>,
               ],

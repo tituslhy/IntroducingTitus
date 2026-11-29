@@ -12,7 +12,7 @@ import {
 } from "./VoiceReply";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import type { ReplyPlayerOptions } from "@/lib/voice-reply/player";
-import { resetVoiceDebugForTests } from "@/lib/voice-reply/debug";
+import { canSpeak } from "@/lib/voice-reply/support";
 
 // ---- Fakes for the engine, the player and the browser checks (Tasks 3–5 are tested on their own) ----
 
@@ -46,8 +46,6 @@ class FakeEngine {
     this.listeners.add(cb);
     return () => void this.listeners.delete(cb);
   });
-  /** The diagnostics listeners (TEMPORARY, ?voicedebug): a test plays the worker's debug messages through them. */
-  debugListeners = new Set<(ev: string, d: Record<string, unknown>) => void>();
   speak = jest.fn((text: string) => {
     const id = ++this.lastId;
     let entry!: Spoken;
@@ -58,10 +56,6 @@ class FakeEngine {
     return { id, audio };
   });
   cancelAll = jest.fn();
-  onDebug = jest.fn((cb: (ev: string, d: Record<string, unknown>) => void) => {
-    this.debugListeners.add(cb);
-    return () => void this.debugListeners.delete(cb);
-  });
 
   progress(fraction: number) {
     this.listeners.forEach((cb) => cb(fraction));
@@ -107,10 +101,10 @@ jest.mock("@/lib/voice-reply/player", () => ({
 }));
 jest.mock("@/lib/voice-reply/support", () => ({
   ...jest.requireActual("@/lib/voice-reply/support"),
-  canSpeak: async () => {
+  canSpeak: jest.fn(async () => {
     await mockEnvGate;
     return mockSupport.speak;
-  },
+  }),
   isVoiceCached: async () => mockSupport.cached,
 }));
 jest.mock("@/lib/voice-reply/highlight", () => ({ highlightSentence: jest.fn(), clearHighlight: jest.fn() }));
@@ -798,6 +792,178 @@ describe("useVoiceReply", () => {
     });
   });
 
+  describe("on an iPhone or iPad", () => {
+    let session: { type: string };
+    beforeEach(() => {
+      fakeNavigator(IPHONE_UA, 5);
+      session = { type: "auto" };
+      Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+      jest.mocked(canSpeak).mockClear();
+    });
+    afterEach(restoreNavigator);
+
+    it("the browser check never asks WebGPU for an adapter, even where WebGPU is there", async () => {
+      const requestAdapter = jest.fn(async () => ({}));
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter }, configurable: true });
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).not.toHaveBeenCalled();
+      expect(requestAdapter).not.toHaveBeenCalled();
+    });
+
+    it("at the mic tap: no download, no offer, no model load and no AudioContext", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(mockEngine.onProgress).not.toHaveBeenCalled();
+      expect(result.current.status).toBeNull();
+      expect(FakeAudioContext.made).toBe(0);
+      expect(session.type).toBe("auto");
+    });
+
+    it("at Send, once the browser has been checked: no AudioContext, and the audio session is left alone", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      act(() => result.current.prime());
+
+      expect(FakeAudioContext.made).toBe(0);
+      expect(session.type).toBe("auto");
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    // Suspected source bug: at Send the browser check has not answered yet, so `canPlay` falls back to
+    // `hasGpu()`. On an iPhone with WebGPU that is true, and the audio gets primed anyway.
+    it("at Send, before the browser has been checked (first tap of the visit): no AudioContext, session untouched", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime());
+      await flush();
+
+      expect(FakeAudioContext.made).toBe(0);
+      expect(session.type).toBe("auto");
+    });
+
+    it("a spoken question: fails at once, with no download, no speech and no AudioContext", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.feed("One sentence here. And a second."));
+      act(() => result.current.finish("One sentence here. And a second."));
+      await flush();
+
+      expect(lastPhase(result)).toBe("failed");
+      expect(result.current.supported).toBe(false);
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(mockEngine.speak).not.toHaveBeenCalled();
+      expect(mockPlayers).toHaveLength(0);
+      expect(FakeAudioContext.made).toBe(0);
+    });
+
+    it("a spoken question before any tap: checks the browser, then fails without a download", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.begin(KEY));
+      await flush();
+
+      expect(canSpeak).not.toHaveBeenCalled();
+      expect(lastPhase(result)).toBe("failed");
+      expect(result.current.supported).toBe(false);
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    it("a phone with the voice already cached: still never loads it, and no offer", async () => {
+      mockSupport.cached = true;
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+      act(() => result.current.prime());
+      await flush();
+
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(result.current.status).toBeNull();
+      expect(FakeAudioContext.made).toBe(0);
+    });
+
+    it("“Speak replies” on the offer is never shown, so answering it cannot start a download", async () => {
+      setPointer(true);
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(result.current.status).toBeNull();
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    it("deviceCanSpeak still reports WebGPU (it drives the privacy line), while supported is off", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+      expect(result.current.deviceCanSpeak).toBe(true);
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(result.current.deviceCanSpeak).toBe(true);
+      expect(result.current.supported).toBe(false);
+    });
+
+    it("without WebGPU, deviceCanSpeak is false as on any device", () => {
+      delete (navigator as unknown as { gpu?: unknown }).gpu;
+      const { result } = renderHook(() => useVoiceReply());
+
+      expect(result.current.deviceCanSpeak).toBe(false);
+    });
+  });
+
+  describe("elsewhere, the browser check and download are unchanged", () => {
+    beforeEach(() => jest.mocked(canSpeak).mockClear());
+    afterEach(restoreNavigator);
+
+    it("a Mac with no touch screen still checks the browser and starts the download", async () => {
+      fakeNavigator(MAC_UA, 0);
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).toHaveBeenCalledTimes(1);
+      expect(mockEngine.load).toHaveBeenCalledTimes(1);
+    });
+
+    it("an iPad that reports itself as a Mac but has touch is treated as an iPad", async () => {
+      fakeNavigator(MAC_UA, 5);
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).not.toHaveBeenCalled();
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    it("Android still checks the browser and starts the download", async () => {
+      fakeNavigator(ANDROID_UA, 5);
+      mockSupport.cached = true;
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).toHaveBeenCalledTimes(1);
+      expect(mockEngine.load).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("the crash guard: a page that died while speaking", () => {
     const MARK = "titus-voice";
     const marked = () => window.sessionStorage.getItem(MARK);
@@ -953,125 +1119,7 @@ describe("useVoiceReply", () => {
       expect(lastPhase(result)).toBe("failed");
       expect(mockPlayers).toHaveLength(0);
     });
-  });
 
-  // TEMPORARY diagnostics (lib/voice-reply/debug.ts): the beacons a spoken reply sends, with ?voicedebug on.
-  describe("voice diagnostics (?voicedebug)", () => {
-    /** The beacons sent so far, parsed, in order. */
-    async function sentBeacons(): Promise<Array<{ ev: string; d: Record<string, unknown> }>> {
-      const calls = jest.mocked(navigator.sendBeacon).mock.calls;
-      return Promise.all(
-        calls.map(
-          ([, body]) =>
-            new Promise<{ ev: string; d: Record<string, unknown> }>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(JSON.parse(String(reader.result)));
-              reader.onerror = () => reject(reader.error);
-              reader.readAsText(body as Blob);
-            })
-        )
-      );
-    }
-    const openWith = (path: string) => window.history.replaceState({}, "", path);
-
-    /** Plays one whole spoken reply: begin, one sentence, its audio, the highlight, and done. */
-    async function speakOneReply(result: { current: ReturnType<typeof useVoiceReply> }) {
-      act(() => result.current.begin(KEY));
-      await flush();
-      act(() => result.current.finish("One here."));
-      await act(async () => mockEngine.spoken[0].resolve({ audio: new Float32Array(4), sampleRate: 24000 }));
-      act(() => player().opts.onSentence(0));
-      act(() => player().opts.onDone());
-    }
-
-    beforeEach(() => {
-      window.sessionStorage.clear();
-      window.localStorage.clear();
-      resetVoiceDebugForTests();
-      openWith("/");
-      Object.defineProperty(navigator, "sendBeacon", { value: jest.fn(() => true), configurable: true, writable: true });
-    });
-    afterEach(() => {
-      delete (navigator as unknown as { sendBeacon?: unknown }).sendBeacon;
-      resetVoiceDebugForTests();
-      window.sessionStorage.clear();
-      window.localStorage.clear();
-      openWith("/");
-    });
-
-    it("with no ?voicedebug, sends no beacon and asks the engine for neither a cap nor debug", async () => {
-      const { result } = await readyHook();
-      await speakOneReply(result);
-
-      expect(navigator.sendBeacon).not.toHaveBeenCalled();
-      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: undefined, debug: false });
-      expect(mockEngine.onDebug).not.toHaveBeenCalled();
-    });
-
-    it("with ?voicedebug=1, sends beacons for a spoken reply in order, speak-start and play included", async () => {
-      openWith("/?voicedebug=1");
-      const { result } = await readyHook();
-      await speakOneReply(result);
-
-      const events = (await sentBeacons()).map((b) => b.ev);
-      const order = ["page", "begin", "speak-start", "reply-finished", "tts-send", "tts-audio", "play", "played", "sentence", "hl-done", "done"];
-      let at = -1;
-      for (const ev of order) {
-        const next = events.indexOf(ev, at + 1);
-        expect({ ev, found: next > at }).toEqual({ ev, found: true });
-        at = next;
-      }
-      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: undefined, debug: true });
-    });
-
-    it("relays the worker's own debug messages as beacons", async () => {
-      openWith("/?voicedebug=1");
-      const { result } = await readyHook();
-      await speakOneReply(result);
-
-      const relay = jest.mocked(mockEngine.onDebug).mock.calls[0][0];
-      act(() => relay("w-piece", { id: 1, chars: 42, peak: 0.5 }));
-
-      expect((await sentBeacons()).at(-1)).toMatchObject({ ev: "w-piece", d: { id: 1, chars: 42, peak: 0.5 } });
-    });
-
-    it("with nohl, does not highlight the sentence being spoken", async () => {
-      openWith("/?voicedebug=nohl");
-      document.body.innerHTML = `<article id="copilot-msg-${KEY}">One here.</article>`;
-      const { result } = await readyHook();
-      act(() => result.current.begin(KEY));
-      await flush();
-      act(() => result.current.finish("One here."));
-
-      act(() => player().opts.onSentence(0));
-
-      expect(highlightSentence).not.toHaveBeenCalled();
-      const sentence = (await sentBeacons()).find((b) => b.ev === "sentence");
-      expect(sentence?.d).toMatchObject({ i: 0, hl: false });
-      document.body.innerHTML = "";
-    });
-
-    it("with nosession, leaves the audio session type alone", async () => {
-      openWith("/?voicedebug=nosession");
-      const session = { type: "auto" };
-      Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
-      const { result } = renderHook(() => useVoiceReply());
-
-      act(() => result.current.prime());
-
-      expect(session.type).toBe("auto");
-      expect((await sentBeacons()).map((b) => b.ev)).toContain("session-skip");
-    });
-
-    it("with short, asks the engine for pieces of at most 60 characters", async () => {
-      openWith("/?voicedebug=short");
-      const { result } = await readyHook();
-      act(() => result.current.begin(KEY));
-      await flush();
-      act(() => result.current.finish("One here."));
-
-      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: 60, debug: true });
-    });
   });
 });
 
@@ -1222,8 +1270,27 @@ describe("the voice pieces", () => {
     expect(onClick).toHaveBeenCalled();
   });
 
-  it("VoiceFallbackLine says the voice couldn’t keep up", () => {
-    render(<VoiceFallbackLine />);
-    expect(screen.getByText("My voice couldn’t keep up on this device, so this one’s written out.")).toBeInTheDocument();
+  describe("VoiceFallbackLine", () => {
+    afterEach(restoreNavigator);
+
+    it("says the voice couldn’t keep up on a computer", () => {
+      fakeNavigator(WINDOWS_CHROME_UA, 0);
+      render(<VoiceFallbackLine />);
+      expect(screen.getByText("My voice couldn’t keep up on this device, so this one’s written out.")).toBeInTheDocument();
+      expect(screen.queryByText(/iPhone or iPad/)).toBeNull();
+    });
+
+    it("says it can’t speak on an iPhone yet", () => {
+      fakeNavigator(IPHONE_UA, 5);
+      render(<VoiceFallbackLine />);
+      expect(screen.getByRole("status")).toHaveTextContent("I can’t speak my replies on an iPhone or iPad yet, so this one’s written out.");
+      expect(screen.queryByText(/couldn’t keep up/)).toBeNull();
+    });
+
+    it("says it can’t speak on an iPad yet", () => {
+      fakeNavigator(IPAD_UA, 5);
+      render(<VoiceFallbackLine />);
+      expect(screen.getByText("I can’t speak my replies on an iPhone or iPad yet, so this one’s written out.")).toBeInTheDocument();
+    });
   });
 });

@@ -15,10 +15,7 @@ export interface VoiceEngine {
   load(): Promise<void>;
   /** Download progress as a fraction from 0 to 1, until `ready`. Returns the way to stop listening. */
   onProgress(cb: (fraction: number) => void): () => void;
-  /** `max` caps the characters made at once; `debug` asks the worker for diagnostics (TEMPORARY, see debug.ts). */
-  speak(text: string, opts?: { max?: number; debug?: boolean }): { id: number; audio: Promise<SpokenAudio> };
-  /** TEMPORARY: the worker's diagnostics, for a speak sent with `debug`. Returns the way to stop listening. */
-  onDebug(cb: (ev: string, d: Record<string, number | string | boolean | null>) => void): () => void;
+  speak(text: string): { id: number; audio: Promise<SpokenAudio> };
   /** Rejects every pending speak with an AbortError and drops what the worker has queued. */
   cancelAll(): void;
 }
@@ -27,8 +24,7 @@ type WorkerMessage =
   | { type: "progress"; loaded: number; total: number }
   | { type: "ready" }
   | { type: "audio"; id: number; audio: Float32Array; sampleRate: number }
-  | { type: "error"; id?: number; message: string }
-  | { type: "debug"; ev: string; d: Record<string, number | string | boolean | null> };
+  | { type: "error"; id?: number; message: string };
 
 interface Pending {
   resolve: (value: SpokenAudio) => void;
@@ -53,7 +49,6 @@ function createEngine(makeWorker: () => Worker): VoiceEngine & { dispose(): void
   let lastId = 0;
   const pending = new Map<number, Pending>();
   const listeners = new Set<(fraction: number) => void>();
-  const debugListeners = new Set<(ev: string, d: Record<string, number | string | boolean | null>) => void>();
 
   const emit = (fraction: number) => listeners.forEach((cb) => cb(Math.min(1, Math.max(0, fraction))));
 
@@ -83,8 +78,6 @@ function createEngine(makeWorker: () => Worker): VoiceEngine & { dispose(): void
       if (!job) return;
       pending.delete(msg.id);
       job.resolve({ audio: msg.audio, sampleRate: msg.sampleRate });
-    } else if (msg.type === "debug") {
-      debugListeners.forEach((cb) => cb(msg.ev, msg.d ?? {}));
     } else if (msg.type === "error") {
       if (msg.id === undefined) {
         fail(msg.message);
@@ -124,11 +117,7 @@ function createEngine(makeWorker: () => Worker): VoiceEngine & { dispose(): void
       listeners.add(cb);
       return () => void listeners.delete(cb);
     },
-    onDebug(cb) {
-      debugListeners.add(cb);
-      return () => void debugListeners.delete(cb);
-    },
-    speak(text, opts) {
+    speak(text) {
       const id = ++lastId;
       const audio = new Promise<SpokenAudio>((resolve, reject) => {
         if (state === "failed") {
@@ -138,7 +127,7 @@ function createEngine(makeWorker: () => Worker): VoiceEngine & { dispose(): void
         pending.set(id, { resolve, reject });
         // The worker answers `speak` before `load` with an error, so make sure `load` went first.
         load().catch(() => {});
-        worker?.postMessage({ type: "speak", id, text, ...(opts?.max && { max: opts.max }), ...(opts?.debug && { debug: true }) });
+        worker?.postMessage({ type: "speak", id, text });
       });
       return { id, audio };
     },
@@ -151,7 +140,6 @@ function createEngine(makeWorker: () => Worker): VoiceEngine & { dispose(): void
       worker?.terminate();
       worker = null;
       listeners.clear();
-      debugListeners.clear();
     },
   };
 }

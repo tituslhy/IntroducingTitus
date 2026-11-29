@@ -1698,7 +1698,7 @@ export default function CopilotBubble({
                 setInput(e.target.value);
               }}
               onKeyDown={handleKeyDown}
-              placeholder={mode === "fit" ? "Paste the job description…" : "Ask about my work…"}
+              placeholder={mode === "fit" ? "Paste the job description…" : "Ask a question…"}
               aria-label={mode === "fit" ? "Job description" : "Message"}
               disabled={busy && !boxLive}
               rows={1}
