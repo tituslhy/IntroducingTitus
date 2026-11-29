@@ -12,6 +12,7 @@ import {
   RECORDING_TYPES,
   STANDS_OUT_OF_ROOM,
   STEADY_SPREAD,
+  STEADY_UNDER_VOICE,
   STEADY_WINDOW_MS,
   VOICE_PROBLEMS,
   appendTranscript,
@@ -578,9 +579,10 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
     expect(h.hear(0.05, 550)).toBe("speaking");
   });
 
-  it("holds the steadiness numbers: the last 600 ms of loudness, and a spread under 0.08", () => {
+  it("holds the steadiness numbers: the last 600 ms of loudness, a spread under 0.08, and a mean under 0.75 of the voice", () => {
     expect(STEADY_WINDOW_MS).toBe(600);
     expect(STEADY_SPREAD).toBe(0.08);
+    expect(STEADY_UNDER_VOICE).toBe(0.75);
   });
 
   it("Safari's gain boost: a loud fan lifted over the pause point after speech is still done within END_PAUSE_MS + STEADY_WINDOW_MS", () => {
@@ -641,6 +643,27 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
     expect(done).toBe(lastLoud + END_PAUSE_MS);
     expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + 50);
   });
+
+  it.each([0, 0.05])(
+    "a held vowel at 0.15 (%s wobble) for 4 s, after bumpy speech at 0.15, is not done mid-vowel and ends END_PAUSE_MS after it stops",
+    (wobble) => {
+      const h = createHearing(0);
+      const vowelStart = 1_500;
+      const vowelEnd = 5_500;
+      const answers = run(h, vowelEnd + 2_000, (t) => {
+        if (t <= 500) return 0.001;
+        if (t <= vowelStart) return bumpy(0.15, t);
+        if (t <= vowelEnd) return 0.15 * (1 + wobble * Math.sin((2 * Math.PI * 5 * t) / 1_000));
+        return 0.001;
+      });
+      expect(h.heard()).toBe(true);
+      expect(answers.filter((a) => a.t <= vowelEnd).map((a) => a.answer)).not.toContain("done");
+      const done = firstAt(answers, "done");
+      expect(done).toBeDefined();
+      expect(done!).toBeGreaterThanOrEqual(vowelEnd + END_PAUSE_MS - 50);
+      expect(done!).toBeLessThanOrEqual(vowelEnd + END_PAUSE_MS + 50);
+    },
+  );
 
   it("a perfectly steady loud fan alone is nothing at NO_SPEECH_MS, never done: steadiness only counts once speech is heard", () => {
     for (const level of [0.06, 0.3]) {
