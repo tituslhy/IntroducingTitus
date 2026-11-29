@@ -6798,6 +6798,11 @@ describe("CopilotBubble: voice reply", () => {
     return user;
   }
 
+  /** A desktop on mobile data (or Save-Data): the browser reports the connection; the pointer stays fine. */
+  function onMobileData(connection: { type?: string; saveData?: boolean } = { type: "cellular" }) {
+    Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+  }
+
   async function sendSpoken(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await flush();
@@ -6845,7 +6850,64 @@ describe("CopilotBubble: voice reply", () => {
     delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
     delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+    delete (navigator as unknown as { connection?: unknown }).connection;
     window.matchMedia = originalMatchMedia;
+  });
+
+  describe("the laptop note in the empty drawer", () => {
+    const NOTE = "Want to hear me speak? Ask me out loud on a laptop.";
+    const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+    const WINDOWS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    const note = () => screen.queryByText(NOTE);
+
+    afterEach(() => {
+      delete (navigator as unknown as { userAgent?: string }).userAgent;
+      delete (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints;
+    });
+
+    function asHandheld() {
+      Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+      media["(pointer: coarse)"] = true;
+    }
+
+    it("shows under the starters on a phone or tablet with a mic", async () => {
+      asHandheld();
+      await openDrawer();
+
+      expect(note()).toBeInTheDocument();
+      // Under the list: after the last starter in the document order.
+      const last = screen.getByText(STARTER_PROMPTS[STARTER_PROMPTS.length - 1]);
+      expect(last.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("does not show on a computer, even with a mic", async () => {
+      Object.defineProperty(navigator, "userAgent", { value: WINDOWS_UA, configurable: true });
+      await openDrawer();
+
+      expect(screen.getByText(STARTER_PROMPTS[0])).toBeInTheDocument();
+      expect(note()).toBeNull();
+    });
+
+    it("does not show on a phone without mic support", async () => {
+      asHandheld();
+      delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+      await openDrawer();
+
+      expect(screen.getByText(STARTER_PROMPTS[0])).toBeInTheDocument();
+      expect(note()).toBeNull();
+    });
+
+    it("does not show once there are messages", async () => {
+      asHandheld();
+      const user = await openDrawer();
+      expect(note()).toBeInTheDocument();
+
+      await user.click(screen.getByText(STARTER_PROMPTS[0]));
+      await screen.findByText("I started in supply chain. Then data science.");
+
+      expect(note()).toBeNull();
+    });
   });
 
   describe("the privacy line", () => {
@@ -7045,8 +7107,8 @@ describe("CopilotBubble: voice reply", () => {
       await stream.release();
     });
 
-    it("on a phone, the first mic tap shows the offer while recording carries on; nothing downloads until “Speak replies”", async () => {
-      media["(pointer: coarse)"] = true;
+    it("on a computer on mobile data, the first mic tap shows the offer while recording carries on; nothing downloads until “Speak replies”", async () => {
+      onMobileData();
       await openDrawer();
       fireEvent.click(mic());
       await flush();
@@ -7062,8 +7124,8 @@ describe("CopilotBubble: voice reply", () => {
       expect(screen.queryByText(/I can answer out loud/)).toBeNull();
     });
 
-    it("on a phone, “Text is fine”: no speech for this reply, and no offer for the next spoken question", async () => {
-      media["(pointer: coarse)"] = true;
+    it("on a computer on mobile data, “Text is fine”: no speech for this reply, and no offer for the next spoken question", async () => {
+      onMobileData();
       const user = await openDrawer();
       await speakIntoBox();
       fireEvent.click(screen.getByRole("button", { name: "Text is fine" }));
@@ -7077,8 +7139,8 @@ describe("CopilotBubble: voice reply", () => {
       expect(engine().speak).not.toHaveBeenCalled();
     });
 
-    it("already cached, on a phone: no offer and no first-time step", async () => {
-      media["(pointer: coarse)"] = true;
+    it("already cached, on mobile data: no offer and no first-time step", async () => {
+      onMobileData();
       mockVoiceSupport.cached = true;
       const stream = pausingResponse([WAIT, deltaLine("Hello.")]);
       chatReplies.push(stream.response);
@@ -7428,9 +7490,84 @@ describe("CopilotBubble: voice reply", () => {
       expect(engine().load).not.toHaveBeenCalled();
     });
 
+    it("a desktop with Save-Data on: the first mic tap offers the download, and loads nothing", async () => {
+      onMobileData({ type: "wifi", saveData: true });
+      await openDrawer();
+      fireEvent.click(mic());
+      await flush();
+
+      expect(screen.getByText("I can answer out loud. It’s a one-off 172 MB download, best on Wi-Fi.")).toBeInTheDocument();
+      expect(engine().load).not.toHaveBeenCalled();
+    });
+
+    describe("on a phone or tablet (a coarse pointer, not Apple)", () => {
+      const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+      const PHONE_FALLBACK = "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.";
+      beforeEach(() => {
+        Object.defineProperty(navigator, "userAgent", { value: ANDROID_UA, configurable: true });
+        Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+        Object.defineProperty(navigator, "gpu", { value: { requestAdapter: jest.fn(async () => ({})) }, configurable: true });
+        media["(pointer: coarse)"] = true;
+      });
+      afterEach(() => {
+        delete (navigator as unknown as { userAgent?: string }).userAgent;
+        delete (navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints;
+        delete (navigator as unknown as { gpu?: unknown }).gpu;
+      });
+
+      it("the first mic tap makes no offer and loads nothing, even on mobile data", async () => {
+        onMobileData();
+        await openDrawer();
+        fireEvent.click(mic());
+        await flush();
+
+        expect(screen.getByRole("button", { name: "Stop recording" })).toBeInTheDocument();
+        expect(screen.queryByText(/I can answer out loud/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Speak replies" })).toBeNull();
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().onProgress).not.toHaveBeenCalled();
+      });
+
+      it("the mic tap with the voice already cached still loads nothing and shows no first-time step", async () => {
+        mockVoiceSupport.cached = true;
+        await openDrawer();
+        await speakIntoBox();
+        await flush();
+
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(screen.queryByText(/First time only/)).toBeNull();
+      });
+
+      it("a spoken question: no out-loud line, no speech, and the phone line under the written reply", async () => {
+        const stream = pausingResponse([WAIT, deltaLine("I started in supply chain.")]);
+        chatReplies.push(stream.response);
+        const user = await openDrawer();
+        await speakIntoBox();
+        await sendSpoken(user);
+
+        expect(screen.queryByText(THINKING_LINE)).toBeNull();
+        await stream.release();
+
+        expect(screen.getByText(PHONE_FALLBACK)).toBeInTheDocument();
+        expect(screen.queryByText(FALLBACK)).toBeNull();
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().speak).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "hear again" })).toBeNull();
+      });
+
+      it("a typed question still gets a written reply with no voice at all", async () => {
+        const user = await openDrawer();
+        await user.type(box()!, "Typed question{Enter}");
+        await screen.findByText("I started in supply chain. Then data science.");
+
+        expect(engine().load).not.toHaveBeenCalled();
+        expect(engine().speak).not.toHaveBeenCalled();
+      });
+    });
+
     describe("on an iPhone or iPad", () => {
       const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
-      const IPHONE_FALLBACK = "I can’t speak my replies on an iPhone or iPad yet, so this one’s written out.";
+      const IPHONE_FALLBACK = "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.";
       beforeEach(() => {
         Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
         Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
@@ -7451,7 +7588,7 @@ describe("CopilotBubble: voice reply", () => {
         expect(engine().load).not.toHaveBeenCalled();
       });
 
-      it("a spoken question: no out-loud line, no speech, and the iPhone line under the written reply", async () => {
+      it("a spoken question: no out-loud line, no speech, and the phone line under the written reply", async () => {
         const stream = pausingResponse([WAIT, deltaLine("I started in supply chain.")]);
         chatReplies.push(stream.response);
         const user = await openDrawer();
@@ -7463,6 +7600,7 @@ describe("CopilotBubble: voice reply", () => {
 
         expect(screen.getByText(IPHONE_FALLBACK)).toBeInTheDocument();
         expect(screen.queryByText(FALLBACK)).toBeNull();
+        expect(screen.queryByText(/iPhone or iPad yet/)).toBeNull();
         expect(engine().load).not.toHaveBeenCalled();
         expect(engine().speak).not.toHaveBeenCalled();
         expect(screen.queryByRole("button", { name: "hear again" })).toBeNull();

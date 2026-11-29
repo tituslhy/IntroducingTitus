@@ -3,11 +3,14 @@ import {
   DownloadOffer,
   HearAgainButton,
   LATE_MS,
+  LaptopVoiceNote,
   SpeakingStrip,
   SpokenTag,
   ThinkingVoiceLine,
   VoiceFallbackLine,
   isAppleTouchDevice,
+  isHandheld,
+  useHandheld,
   useVoiceReply,
 } from "./VoiceReply";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
@@ -138,6 +141,11 @@ function setPointer(coarse: boolean) {
   })) as unknown as typeof window.matchMedia;
 }
 
+/** A desktop on mobile data (or Save-Data): the browser reports the connection, the pointer stays fine. */
+function setConnection(connection: { type?: string; saveData?: boolean } | undefined) {
+  Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+}
+
 async function flush() {
   await act(async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -175,6 +183,7 @@ describe("useVoiceReply", () => {
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     delete (navigator as unknown as { audioSession?: unknown }).audioSession;
     delete (navigator as unknown as { gpu?: unknown }).gpu;
+    delete (navigator as unknown as { connection?: unknown }).connection;
     now.mockRestore();
   });
 
@@ -309,8 +318,8 @@ describe("useVoiceReply", () => {
       expect(result.current.status).toBeNull();
     });
 
-    it("on a phone without the voice yet, offers the download instead and downloads nothing", async () => {
-      setPointer(true);
+    it("on a desktop on mobile data without the voice yet, offers the download instead and downloads nothing", async () => {
+      setConnection({ type: "cellular" });
       const { result } = renderHook(() => useVoiceReply());
       act(() => result.current.prime({ recording: true }));
       await flush();
@@ -319,8 +328,18 @@ describe("useVoiceReply", () => {
       expect(mockEngine.load).not.toHaveBeenCalled();
     });
 
-    it("on a phone that already has the voice, makes no offer and loads it", async () => {
-      setPointer(true);
+    it("on a desktop with Save-Data on, offers the download too", async () => {
+      setConnection({ type: "wifi", saveData: true });
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(lastPhase(result)).toBe("offer");
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    it("on a desktop on mobile data that already has the voice, makes no offer and loads it", async () => {
+      setConnection({ type: "cellular" });
       mockSupport.cached = true;
       const { result } = renderHook(() => useVoiceReply());
       act(() => result.current.prime({ recording: true }));
@@ -341,9 +360,9 @@ describe("useVoiceReply", () => {
     });
   });
 
-  describe("the phone's offer", () => {
-    async function phoneWithOffer() {
-      setPointer(true);
+  describe("the offer on mobile data", () => {
+    async function offerOnMobileData() {
+      setConnection({ type: "cellular" });
       const hook = renderHook(() => useVoiceReply());
       act(() => hook.result.current.prime({ recording: true }));
       await flush();
@@ -351,7 +370,7 @@ describe("useVoiceReply", () => {
     }
 
     it("“Speak replies” starts the download, and the waiting question then waits for the voice", async () => {
-      const { result } = await phoneWithOffer();
+      const { result } = await offerOnMobileData();
       act(() => result.current.begin(KEY));
       await flush();
       expect(lastPhase(result)).toBe("offer");
@@ -365,7 +384,7 @@ describe("useVoiceReply", () => {
     });
 
     it("“Text is fine” speaks nothing for this reply, and does not ask again for the next spoken question", async () => {
-      const { result } = await phoneWithOffer();
+      const { result } = await offerOnMobileData();
       act(() => result.current.begin(KEY));
       await flush();
       act(() => result.current.answerOffer(false));
@@ -951,7 +970,7 @@ describe("useVoiceReply", () => {
       expect(mockEngine.load).not.toHaveBeenCalled();
     });
 
-    it("Android still checks the browser and starts the download", async () => {
+    it("Android with a fine pointer (no coarse pointer reported) still checks the browser and starts the download", async () => {
       fakeNavigator(ANDROID_UA, 5);
       mockSupport.cached = true;
       const { result } = renderHook(() => useVoiceReply());
@@ -961,6 +980,133 @@ describe("useVoiceReply", () => {
 
       expect(canSpeak).toHaveBeenCalledTimes(1);
       expect(mockEngine.load).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("on an Android phone or tablet (a coarse pointer, not Apple)", () => {
+    let session: { type: string };
+    beforeEach(() => {
+      fakeNavigator(ANDROID_UA, 5);
+      setPointer(true);
+      session = { type: "auto" };
+      Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+      jest.mocked(canSpeak).mockClear();
+    });
+    afterEach(() => {
+      restoreNavigator();
+      delete (navigator as unknown as { audioSession?: unknown }).audioSession;
+    });
+
+    it("the browser check is never asked, even where WebGPU is there", async () => {
+      const requestAdapter = jest.fn(async () => ({}));
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter }, configurable: true });
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).not.toHaveBeenCalled();
+      expect(requestAdapter).not.toHaveBeenCalled();
+    });
+
+    it("at the mic tap: no offer, no download, no model load and no AudioContext", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(mockEngine.onProgress).not.toHaveBeenCalled();
+      expect(result.current.status).toBeNull();
+      expect(FakeAudioContext.made).toBe(0);
+      expect(session.type).toBe("auto");
+    });
+
+    it("on mobile data it still makes no offer: a phone is never asked, it is simply written out", async () => {
+      setConnection({ type: "cellular" });
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(result.current.status).toBeNull();
+      expect(mockEngine.load).not.toHaveBeenCalled();
+    });
+
+    it("with the voice already cached, still never loads it", async () => {
+      mockSupport.cached = true;
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+      act(() => result.current.prime());
+      await flush();
+
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(result.current.status).toBeNull();
+      expect(FakeAudioContext.made).toBe(0);
+    });
+
+    it("a spoken question: fails at once, with no download, no speech and no AudioContext", async () => {
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.feed("One sentence here. And a second."));
+      act(() => result.current.finish("One sentence here. And a second."));
+      await flush();
+
+      expect(lastPhase(result)).toBe("failed");
+      expect(result.current.supported).toBe(false);
+      expect(mockEngine.load).not.toHaveBeenCalled();
+      expect(mockEngine.speak).not.toHaveBeenCalled();
+      expect(mockPlayers).toHaveLength(0);
+      expect(FakeAudioContext.made).toBe(0);
+    });
+
+    it("the device still reports WebGPU (the privacy line), while the voice is off", async () => {
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
+      const { result } = renderHook(() => useVoiceReply());
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(result.current.deviceCanSpeak).toBe(true);
+      expect(result.current.supported).toBe(false);
+    });
+  });
+
+  describe("a laptop with a touchscreen (a fine pointer, so it is a computer)", () => {
+    beforeEach(() => jest.mocked(canSpeak).mockClear());
+    afterEach(restoreNavigator);
+
+    it("still checks the browser, starts the download and speaks", async () => {
+      fakeNavigator(WINDOWS_CHROME_UA, 5);
+      setPointer(false);
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime({ recording: true }));
+      await flush();
+
+      expect(canSpeak).toHaveBeenCalledTimes(1);
+      expect(mockEngine.load).toHaveBeenCalledTimes(1);
+      expect(result.current.supported).toBe(true);
+    });
+
+    it("a spoken question on it is answered out loud, not written out", async () => {
+      fakeNavigator(WINDOWS_CHROME_UA, 5);
+      setPointer(false);
+      const { result } = await readyHook();
+
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One sentence here."));
+      await flush();
+
+      expect(result.current.supported).toBe(true);
+      expect(lastPhase(result)).not.toBe("failed");
+      expect(mockEngine.texts()).toEqual(["One sentence here."]);
     });
   });
 
@@ -1156,6 +1302,74 @@ describe("isAppleTouchDevice", () => {
   });
 });
 
+describe("isHandheld", () => {
+  let originalMatchMedia: typeof window.matchMedia;
+  beforeEach(() => {
+    originalMatchMedia = window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    restoreNavigator();
+  });
+
+  it.each([
+    ["an iPhone (Apple, touch)", IPHONE_UA, 5, false, true],
+    ["an iPad (Apple, touch)", IPAD_UA, 5, false, true],
+    ["an iPad that says Macintosh but has touch", MAC_UA, 5, false, true],
+    ["an Android phone with a finger pointer", ANDROID_UA, 5, true, true],
+    ["an Android tablet with a finger pointer", ANDROID_UA, 5, true, true],
+    ["an Android device with a mouse (fine pointer)", ANDROID_UA, 5, false, false],
+    ["a Windows laptop with a touchscreen (fine pointer)", WINDOWS_CHROME_UA, 5, false, false],
+    ["a Mac with no touch screen", MAC_UA, 0, false, false],
+    ["desktop Chrome on Windows", WINDOWS_CHROME_UA, 0, false, false],
+  ])("%s", (_name, userAgent, maxTouchPoints, coarse, expected) => {
+    fakeNavigator(userAgent, maxTouchPoints);
+    setPointer(coarse);
+    expect(isHandheld()).toBe(expected);
+  });
+
+  it("is false when matchMedia is missing and the browser is not Apple", () => {
+    fakeNavigator(WINDOWS_CHROME_UA, 0);
+    (window as unknown as { matchMedia?: unknown }).matchMedia = undefined;
+    expect(isHandheld()).toBe(false);
+  });
+
+  it("is false when matchMedia throws, rather than breaking the page", () => {
+    fakeNavigator(WINDOWS_CHROME_UA, 0);
+    window.matchMedia = jest.fn(() => {
+      throw new Error("unsupported media query");
+    }) as unknown as typeof window.matchMedia;
+    expect(isHandheld()).toBe(false);
+  });
+
+  it("is true for an iPhone even when matchMedia is missing: the Apple check does not need it", () => {
+    fakeNavigator(IPHONE_UA, 5);
+    (window as unknown as { matchMedia?: unknown }).matchMedia = undefined;
+    expect(isHandheld()).toBe(true);
+  });
+
+  it("useHandheld reports the same answer to a component", () => {
+    fakeNavigator(ANDROID_UA, 5);
+    setPointer(true);
+    const { result } = renderHook(() => useHandheld());
+    expect(result.current).toBe(true);
+  });
+
+  it("useHandheld is false on a computer", () => {
+    fakeNavigator(WINDOWS_CHROME_UA, 0);
+    setPointer(false);
+    const { result } = renderHook(() => useHandheld());
+    expect(result.current).toBe(false);
+  });
+});
+
+describe("LaptopVoiceNote", () => {
+  it("says to ask out loud on a laptop to hear the voice", () => {
+    render(<LaptopVoiceNote />);
+    expect(screen.getByText("Want to hear me speak? Ask me out loud on a laptop.")).toBeInTheDocument();
+  });
+});
+
 describe("the voice pieces", () => {
   it("SpokenTag reads “spoken”", () => {
     render(<SpokenTag />);
@@ -1277,20 +1491,38 @@ describe("the voice pieces", () => {
       fakeNavigator(WINDOWS_CHROME_UA, 0);
       render(<VoiceFallbackLine />);
       expect(screen.getByText("My voice couldn’t keep up on this device, so this one’s written out.")).toBeInTheDocument();
-      expect(screen.queryByText(/iPhone or iPad/)).toBeNull();
+      expect(screen.queryByText(/phone or tablet/)).toBeNull();
     });
 
-    it("says it can’t speak on an iPhone yet", () => {
+    it("on an iPhone, invites a laptop and says the phone writes its replies out", () => {
       fakeNavigator(IPHONE_UA, 5);
       render(<VoiceFallbackLine />);
-      expect(screen.getByRole("status")).toHaveTextContent("I can’t speak my replies on an iPhone or iPad yet, so this one’s written out.");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out."
+      );
+      expect(screen.queryByText(/couldn’t keep up/)).toBeNull();
+      expect(screen.queryByText(/iPhone or iPad yet/)).toBeNull();
+    });
+
+    it("on an iPad, gives the same phone-or-tablet wording", () => {
+      fakeNavigator(IPAD_UA, 5);
+      render(<VoiceFallbackLine />);
+      expect(screen.getByText("Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.")).toBeInTheDocument();
+    });
+
+    it("on an Android phone (a coarse pointer), gives the same phone-or-tablet wording", () => {
+      fakeNavigator(ANDROID_UA, 5);
+      setPointer(true);
+      render(<VoiceFallbackLine />);
+      expect(screen.getByText("Want to hear me speak? Ask me out loud on a laptop. On a phone or tablet, I write my replies out.")).toBeInTheDocument();
       expect(screen.queryByText(/couldn’t keep up/)).toBeNull();
     });
 
-    it("says it can’t speak on an iPad yet", () => {
-      fakeNavigator(IPAD_UA, 5);
+    it("on a laptop with a touchscreen, keeps the computer wording", () => {
+      fakeNavigator(WINDOWS_CHROME_UA, 5);
+      setPointer(false);
       render(<VoiceFallbackLine />);
-      expect(screen.getByText("I can’t speak my replies on an iPhone or iPad yet, so this one’s written out.")).toBeInTheDocument();
+      expect(screen.getByText("My voice couldn’t keep up on this device, so this one’s written out.")).toBeInTheDocument();
     });
   });
 });
