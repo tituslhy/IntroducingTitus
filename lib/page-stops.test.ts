@@ -1,4 +1,4 @@
-import { TABLE_ID, firstMention, firstStop, groupStops, orderStops, type Stop, type StopTarget } from "./page-stops";
+import { ROLE_LIST_ID, TABLE_ID, firstMention, firstStop, groupStops, isRoleId, orderStops, type Stop, type StopTarget } from "./page-stops";
 
 const tool = (id: string, label: string): StopTarget => ({ id, label, path: "/about", page: "About", tool: true });
 
@@ -72,6 +72,127 @@ describe("groupStops", () => {
     groupStops(ids, byId);
     expect(ids).toEqual(["tool-neo4j", "tool-python"]);
     expect(byId.get("tool-neo4j")).toEqual(tool("tool-neo4j", "Neo4j"));
+  });
+});
+
+describe("groupRoles", () => {
+  const ROLES: StopTarget[] = [
+    { id: "role-illumina", label: "Illumina, 2023", path: "/experience", page: "Experience", names: ["Illumina"] },
+    { id: "role-uob", label: "United Overseas Bank, 2025", path: "/experience", page: "Experience", names: ["United Overseas Bank", "UOB"] },
+    { id: "role-ema", label: "Energy Market Authority, 2018", path: "/experience", page: "Experience", names: ["Energy Market Authority", "EMA"] },
+    { id: "edu-smu", label: "SMU, 2021", path: "/education", page: "Education", names: ["Singapore Management University", "SMU"] },
+    tool("tool-neo4j", "Neo4j"),
+    tool("tool-python", "Python"),
+  ].map((t) => (t.tool ? { ...t, names: [t.label] } : t));
+  const roleById = new Map(ROLES.map((t) => [t.id, t]));
+  const opts = { groupRoles: true };
+
+  it("exposes the Experience list's id, and recognises a role anchor by its prefix", () => {
+    expect(ROLE_LIST_ID).toBe("experience-roles");
+    expect(isRoleId("role-illumina")).toBe(true);
+    expect(isRoleId("edu-smu")).toBe(false);
+    expect(isRoleId("tool-neo4j")).toBe(false);
+    expect(isRoleId("roles")).toBe(false);
+  });
+
+  it("keeps roles as separate stops when the option is left off, as the tour does", () => {
+    const stops = groupStops(["role-illumina", "role-uob"], roleById);
+    expect(stops).toEqual([
+      { ids: ["role-illumina"], path: "/experience", page: "Experience", label: "Illumina, 2023", scrollId: "role-illumina" },
+      { ids: ["role-uob"], path: "/experience", page: "Experience", label: "United Overseas Bank, 2025", scrollId: "role-uob" },
+    ]);
+  });
+
+  it("keeps one role as its own stop, scrolled to itself, with the option on", () => {
+    expect(groupStops(["role-illumina"], roleById, opts)).toEqual([
+      { ids: ["role-illumina"], path: "/experience", page: "Experience", label: "Illumina, 2023", scrollId: "role-illumina" },
+    ]);
+  });
+
+  it("joins two roles into one stop, labelled with both in the order named, scrolled to the list", () => {
+    expect(groupStops(["role-illumina", "role-uob"], roleById, opts)).toEqual([
+      {
+        ids: ["role-illumina", "role-uob"],
+        path: "/experience",
+        page: "Experience",
+        label: "Illumina, 2023 & United Overseas Bank, 2025",
+        scrollId: ROLE_LIST_ID,
+      },
+    ]);
+  });
+
+  it("keeps the order the roles were named in, not the alphabetical or the date order", () => {
+    const stops = groupStops(["role-uob", "role-illumina"], roleById, opts);
+    expect(stops[0].ids).toEqual(["role-uob", "role-illumina"]);
+    expect(stops[0].label).toBe("United Overseas Bank, 2025 & Illumina, 2023");
+  });
+
+  it("joins three or more roles into the same single stop", () => {
+    const stops = groupStops(["role-illumina", "role-uob", "role-ema"], roleById, opts);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].ids).toEqual(["role-illumina", "role-uob", "role-ema"]);
+    expect(stops[0].label).toBe("Illumina, 2023 & United Overseas Bank, 2025 & Energy Market Authority, 2018");
+    expect(stops[0].scrollId).toBe(ROLE_LIST_ID);
+  });
+
+  it("places the joined roles where the first role was named, among other stops", () => {
+    const stops = groupStops(["edu-smu", "role-illumina", "tool-python", "role-uob"], roleById, opts);
+    expect(stops.map((s) => s.ids)).toEqual([["edu-smu"], ["role-illumina", "role-uob"], ["tool-python"]]);
+    expect(stops[1].label).toBe("Illumina, 2023 & United Overseas Bank, 2025");
+  });
+
+  it("drops a role that is named again, so it is not joined twice", () => {
+    const stops = groupStops(["role-illumina", "role-uob", "role-illumina"], roleById, opts);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].ids).toEqual(["role-illumina", "role-uob"]);
+    expect(stops[0].label).toBe("Illumina, 2023 & United Overseas Bank, 2025");
+  });
+
+  it("keeps a single role with its own anchor when it is only named again", () => {
+    const stops = groupStops(["role-illumina", "role-illumina"], roleById, opts);
+    expect(stops).toEqual([
+      { ids: ["role-illumina"], path: "/experience", page: "Experience", label: "Illumina, 2023", scrollId: "role-illumina" },
+    ]);
+  });
+
+  it("leaves out an unknown role without breaking the join", () => {
+    const stops = groupStops(["role-illumina", "role-nasa", "role-uob"], roleById, opts);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].ids).toEqual(["role-illumina", "role-uob"]);
+  });
+
+  it("groups tools and roles separately, each where its first was named", () => {
+    const stops = groupStops(["tool-neo4j", "role-illumina", "tool-python", "role-uob"], roleById, opts);
+    expect(stops.map((s) => [s.ids, s.scrollId])).toEqual([
+      [["tool-neo4j", "tool-python"], TABLE_ID],
+      [["role-illumina", "role-uob"], ROLE_LIST_ID],
+    ]);
+    expect(stops[0].label).toBe("Neo4j, Python");
+  });
+
+  it("does not join a non-role target into the roles", () => {
+    const stops = groupStops(["role-illumina", "edu-smu", "role-uob"], roleById, opts);
+    expect(stops.map((s) => s.ids)).toEqual([["role-illumina", "role-uob"], ["edu-smu"]]);
+  });
+
+  it("uses the first role's page and route for the joined stop", () => {
+    const stops = groupStops(["role-uob", "role-illumina"], roleById, opts);
+    expect(stops[0]).toMatchObject({ path: "/experience", page: "Experience" });
+  });
+
+  it("orders a joined stop by the earliest of its roles that the text names", () => {
+    const stops = groupStops(["role-illumina", "edu-smu", "role-uob"], roleById, opts);
+    // The reply names UOB first, then SMU, then Illumina: the joined roles move ahead of SMU.
+    const ordered = orderStops(stops, "I did the bank work at UOB first, then SMU, and the Illumina work last.", roleById);
+    expect(ordered.map((s) => s.ids)).toEqual([["role-illumina", "role-uob"], ["edu-smu"]]);
+    const swapped = orderStops(stops, "SMU first, then the Illumina work and UOB.", roleById);
+    expect(swapped.map((s) => s.ids)).toEqual([["edu-smu"], ["role-illumina", "role-uob"]]);
+  });
+
+  it("does not change the ids it was given", () => {
+    const ids = ["role-illumina", "role-uob", "role-illumina"];
+    groupStops(ids, roleById, opts);
+    expect(ids).toEqual(["role-illumina", "role-uob", "role-illumina"]);
   });
 });
 
