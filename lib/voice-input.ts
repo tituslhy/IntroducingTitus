@@ -193,10 +193,12 @@ export function createHearing(startedAt: number) {
       if (!spoke) return now - startedAt >= NO_SPEECH_MS ? "nothing" : loud ? "speaking" : "waiting";
       // Smooth for END_PAUSE_MS after speech: a fan, however loud, so they've finished.
       recent.push({ at: now, level });
-      while (recent.length > 0 && now - recent[0].at > STEADY_WINDOW_MS) recent.shift();
+      // Drop a frame only once the one after it is a whole window old, so what's kept always covers STEADY_WINDOW_MS
+      // however far apart the frames come (a busy or throttled tab can space them out past 50 ms).
+      while (recent.length > 1 && now - recent[1].at >= STEADY_WINDOW_MS) recent.shift();
       if (
         recent.length >= 2 &&
-        now - recent[0].at >= STEADY_WINDOW_MS - 50 &&
+        now - recent[0].at >= STEADY_WINDOW_MS &&
         spread(recent) < STEADY_SPREAD &&
         mean(recent) < STEADY_UNDER_VOICE * speakingLevel
       ) {

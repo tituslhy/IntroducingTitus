@@ -97,7 +97,15 @@ export default function PassDesk({
       id="all-roles"
       type="button"
       aria-pressed={all}
-      onClick={() => setAll((on) => !on)}
+      onClick={() => {
+        // Back to one at a time: if Ask Titus had picked up several passes, keep only the newest of them, so the
+        // button's word ("one") is what the visitor sees.
+        if (all) setPicked((now) => {
+          const newest = roles.find((r) => now.includes(r.slug))
+          return newest ? [newest.slug] : now.slice(0, 1)
+        })
+        setAll((on) => !on)
+      }}
       className="ml-auto rounded-full bg-ink px-4 py-2 font-mono text-[12px] text-paper transition-transform motion-safe:hover:-translate-y-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
     >
       {all ? 'Show one at a time' : `Show all ${roles.length} roles ↓`}

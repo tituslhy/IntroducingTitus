@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { DOWNLOAD_MB, MODEL_FILE_URL } from "@/lib/voice-reply/config";
+import { DOWNLOAD_MB, KOKORO_MODEL, MODEL_FILE_URL } from "@/lib/voice-reply/config";
 import { clearSpeaking, markSpeaking, tabStorage, voiceOffAfterCrash } from "@/lib/voice-reply/crash-guard";
 import { getVoiceEngine, type SpokenAudio } from "@/lib/voice-reply/engine";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import { createReplyPlayer, type PlayerContext, type ReplyPlayer } from "@/lib/voice-reply/player";
 import { speakableSentences, type Sentence } from "@/lib/voice-reply/speakable";
-import { canSpeak, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
+import { canSpeak, clearVoiceCache, isVoiceCached, needsDownloadOffer } from "@/lib/voice-reply/support";
 
 // ---------------------------------------------------------------------------
 // Voice reply in Ask Titus (spec: docs/superpowers/specs/2026-11-28-voice-reply-design.md; mocks in
@@ -60,8 +60,9 @@ export interface VoiceReply {
   /** Whether this browser may speak at all (WebGPU, and the voice hasn't failed this visit). */
   supported: boolean;
   /**
-   * Whether this device has WebGPU, so the voice may be downloaded: unlike `supported`, a failure never turns it
-   * off (the model may already be in the browser's cache), which is what the privacy line needs.
+   * Whether this is a computer with WebGPU, so the voice may be downloaded: unlike `supported`, a failure never turns
+   * it off (the model may already be in the browser's cache), which is what the privacy line needs. False on a phone
+   * or tablet, which never downloads the voice and clears one left from before.
    */
   deviceCanSpeak: boolean;
 }
@@ -510,6 +511,11 @@ export function useVoiceReply(): VoiceReply {
     })
   );
   useEffect(() => () => ctl.dispose(), [ctl]);
+  // A phone or tablet never speaks: give back the voice it may have downloaded before that rule (see clearVoiceCache).
+  const handheld = useHandheld();
+  useEffect(() => {
+    if (handheld) void clearVoiceCache(typeof caches === "undefined" ? undefined : caches, KOKORO_MODEL);
+  }, [handheld]);
   // A reload or a link away while speaking is not a crash: wipe the mark (lib/voice-reply/crash-guard).
   useEffect(() => {
     const onHide = () => clearSpeaking(tabStorage());
@@ -531,9 +537,11 @@ export function useVoiceReply(): VoiceReply {
       noteInteraction: ctl.noteInteraction,
       status,
       supported: gpu && !noVoice,
-      deviceCanSpeak: gpu,
+      // A phone or tablet never downloads the voice (and clears one left from before), so its privacy line keeps
+      // "Nothing is stored in your browser".
+      deviceCanSpeak: gpu && !handheld,
     }),
-    [ctl, status, gpu, noVoice]
+    [ctl, status, gpu, noVoice, handheld]
   );
 }
 

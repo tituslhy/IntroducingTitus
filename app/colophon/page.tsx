@@ -453,7 +453,7 @@ export default function ColophonPage() {
                   one ran Safari out of memory partway through and it reloaded the page, conversation and all. Other
                   phones and tablets are untested and have the same tight memory, so on all of them I don&rsquo;t speak
                   my replies yet: you can still ask out loud, I write the answer out, and the voice is never downloaded
-                  there. Want to hear me? Ask me out loud on a laptop. On computers, long sentences are made in pieces of a
+                  there (one downloaded before is cleared). Want to hear me? Ask me out loud on a laptop. On computers, long sentences are made in pieces of a
                   clause or two, and as a safety net the drawer leaves one mark in this tab&rsquo;s session storage while
                   I speak and wipes it when I stop. If a page opens with the mark still there, the last one died
                   mid-sentence, so the voice stays off for the rest of the visit and I write my replies out. Closing the
