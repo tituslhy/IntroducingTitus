@@ -15,6 +15,7 @@ import {
 } from "./VoiceReply";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import type { ReplyPlayerOptions } from "@/lib/voice-reply/player";
+import { KOKORO_MODEL } from "@/lib/voice-reply/config";
 import { canSpeak } from "@/lib/voice-reply/support";
 
 // ---- Fakes for the engine, the player and the browser checks (Tasks 3–5 are tested on their own) ----
@@ -925,14 +926,14 @@ describe("useVoiceReply", () => {
       expect(mockEngine.load).not.toHaveBeenCalled();
     });
 
-    it("deviceCanSpeak still reports WebGPU (it drives the privacy line), while supported is off", async () => {
+    it("deviceCanSpeak is off even where WebGPU is there, so the privacy line keeps “nothing stored”, while supported is off", async () => {
       const { result } = renderHook(() => useVoiceReply());
-      expect(result.current.deviceCanSpeak).toBe(true);
+      expect(result.current.deviceCanSpeak).toBe(false);
 
       act(() => result.current.prime({ recording: true }));
       await flush();
 
-      expect(result.current.deviceCanSpeak).toBe(true);
+      expect(result.current.deviceCanSpeak).toBe(false);
       expect(result.current.supported).toBe(false);
     });
 
@@ -947,6 +948,12 @@ describe("useVoiceReply", () => {
   describe("elsewhere, the browser check and download are unchanged", () => {
     beforeEach(() => jest.mocked(canSpeak).mockClear());
     afterEach(restoreNavigator);
+
+    it("a desktop with WebGPU reports it for the privacy line, as before", () => {
+      fakeNavigator(MAC_UA, 0);
+      const { result } = renderHook(() => useVoiceReply());
+      expect(result.current.deviceCanSpeak).toBe(true);
+    });
 
     it("a Mac with no touch screen still checks the browser and starts the download", async () => {
       fakeNavigator(MAC_UA, 0);
@@ -1066,14 +1073,86 @@ describe("useVoiceReply", () => {
       expect(FakeAudioContext.made).toBe(0);
     });
 
-    it("the device still reports WebGPU (the privacy line), while the voice is off", async () => {
+    it("the device does not report WebGPU for the privacy line, even where it is there, while the voice is off", async () => {
       Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
       const { result } = renderHook(() => useVoiceReply());
       act(() => result.current.prime({ recording: true }));
       await flush();
 
-      expect(result.current.deviceCanSpeak).toBe(true);
+      expect(result.current.deviceCanSpeak).toBe(false);
       expect(result.current.supported).toBe(false);
+    });
+  });
+
+  describe("the voice cache on a phone or tablet", () => {
+    const VOICE_URL = `https://huggingface.co/${KOKORO_MODEL}/resolve/main/onnx/model_q8f16.onnx`;
+    const OTHER_URL = "https://huggingface.co/someone/else/resolve/main/model.onnx";
+    let store: Record<string, string[]>;
+
+    /** Cache Storage with the voice's files and another model's, as a browser that downloaded the voice before has it. */
+    function fakeCachesWithVoice() {
+      store = {
+        "transformers-cache": [VOICE_URL, OTHER_URL],
+        "experimental_transformers-hash-cache": [VOICE_URL],
+        "kokoro-voices": ["https://example.com/voices/af_heart.bin"],
+      };
+      const api = {
+        has: async (name: string) => name in store,
+        open: async (name: string) => ({
+          keys: async () => (store[name] ?? []).map((url) => ({ url })),
+          delete: async (request: { url: string }) => {
+            const list = store[name] ?? [];
+            const at = list.indexOf(request.url);
+            if (at < 0) return false;
+            list.splice(at, 1);
+            return true;
+          },
+        }),
+        delete: async (name: string) => {
+          if (!(name in store)) return false;
+          delete store[name];
+          return true;
+        },
+      };
+      Object.defineProperty(globalThis, "caches", { value: api, configurable: true });
+    }
+
+    afterEach(() => {
+      restoreNavigator();
+      delete (globalThis as unknown as { caches?: unknown }).caches;
+    });
+
+    it("on an iPhone, mounting the hook deletes the voice's files and the voices cache, and leaves the other model", async () => {
+      fakeNavigator(IPHONE_UA, 5);
+      fakeCachesWithVoice();
+      renderHook(() => useVoiceReply());
+      await flush();
+
+      expect(store["transformers-cache"]).toEqual([OTHER_URL]);
+      expect(store["experimental_transformers-hash-cache"]).toEqual([]);
+      expect(store).not.toHaveProperty("kokoro-voices");
+    });
+
+    it("on an Android phone, the same clearing happens", async () => {
+      fakeNavigator(ANDROID_UA, 5);
+      setPointer(true);
+      fakeCachesWithVoice();
+      renderHook(() => useVoiceReply());
+      await flush();
+
+      expect(store["transformers-cache"]).toEqual([OTHER_URL]);
+      expect(store).not.toHaveProperty("kokoro-voices");
+    });
+
+    it("on a desktop, nothing is deleted", async () => {
+      fakeNavigator(MAC_UA, 0);
+      fakeCachesWithVoice();
+      renderHook(() => useVoiceReply());
+      await flush();
+
+      expect(store["transformers-cache"]).toEqual([VOICE_URL, OTHER_URL]);
+      expect(store["experimental_transformers-hash-cache"]).toEqual([VOICE_URL]);
+      expect(store["kokoro-voices"]).toEqual(["https://example.com/voices/af_heart.bin"]);
     });
   });
 

@@ -6353,6 +6353,36 @@ describe("CopilotBubble: voice in", () => {
     jest.restoreAllMocks();
   });
 
+  describe("the privacy line by device", () => {
+    const NOTHING_STORED = "Nothing is stored in your browser.";
+    const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+    const privacyLine = () => screen.getByText(/^OpenAI writes the replies/).textContent ?? "";
+
+    afterEach(() => {
+      delete (navigator as unknown as { userAgent?: string }).userAgent;
+      delete (navigator as unknown as { gpu?: unknown }).gpu;
+    });
+
+    it("on a phone or tablet with WebGPU and a mic, still says nothing is stored in the browser", async () => {
+      Object.defineProperty(navigator, "userAgent", { value: IPHONE_UA, configurable: true });
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
+      await openDrawer();
+
+      expect(micButton()).toBeInTheDocument();
+      expect(privacyLine()).toContain("transcribes voice clips (I don’t keep them).");
+      expect(privacyLine()).toContain(NOTHING_STORED);
+    });
+
+    it("on a desktop with WebGPU and a mic, does not say nothing is stored (the voice may be cached)", async () => {
+      Object.defineProperty(navigator, "gpu", { value: { requestAdapter: async () => ({}) }, configurable: true });
+      await openDrawer();
+
+      expect(micButton()).toBeInTheDocument();
+      expect(privacyLine()).toContain("transcribes voice clips (I don’t keep them).");
+      expect(privacyLine()).not.toContain(NOTHING_STORED);
+    });
+  });
+
   describe("the mic", () => {
     it("sits between the box and Send where the browser can record", async () => {
       await openDrawer();
