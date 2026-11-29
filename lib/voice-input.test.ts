@@ -11,6 +11,8 @@ import {
   PAUSE_POINT,
   RECORDING_TYPES,
   STANDS_OUT_OF_ROOM,
+  STEADY_SPREAD,
+  STEADY_WINDOW_MS,
   VOICE_PROBLEMS,
   appendTranscript,
   audioExtension,
@@ -22,6 +24,16 @@ import {
   rms,
   transcribeProblem,
 } from "./voice-input";
+
+/**
+ * Speech, roughly: a syllable every 200 ms, four frames of 50 ms each, and each frame swings the loudness around the
+ * stated level between about 0.4 and 1.2 times it (mean 0.9). A fan is smooth; a voice at the mic looks like this.
+ * Frames land on multiples of 50 ms, so `t` picks the frame's place in the syllable.
+ */
+const SYLLABLE_SWING = [1.2, 0.4, 1.1, 0.9];
+function bumpy(level: number, t: number): number {
+  return level * SYLLABLE_SWING[Math.round(t / 50) % SYLLABLE_SWING.length];
+}
 
 describe("limits", () => {
   it("are the numbers the route and the drawer both hold to", () => {
@@ -401,6 +413,12 @@ describe("createHearing: hearing the end of a question over steady noise", () =>
     return { answers, end: from + ms };
   }
   const firstDone = (answers: { t: number; answer: string }[]) => answers.find((a) => a.answer === "done")?.t;
+  /** Like feedAll, but the speech is bumpy (see bumpy): each frame at its own loudness around `level`. */
+  function feedBumpy(h: ReturnType<typeof createHearing>, level: number, from: number, ms: number) {
+    const answers: { t: number; answer: ReturnType<typeof h.hear> }[] = [];
+    for (let t = from + 50; t <= from + ms; t += 50) answers.push({ t, answer: h.hear(bumpy(level, t), t) });
+    return { answers, end: from + ms };
+  }
 
   it("holds the numbers the pause is measured against", () => {
     expect(PAUSE_POINT).toBe(0.35);
@@ -445,9 +463,9 @@ describe("createHearing: hearing the end of a question over steady noise", () =>
   it("one loud shout (0.6 for 100 ms) inside normal speech (0.15) does not end the recording early", () => {
     const h = createHearing(0);
     const room = feedAll(h, 0.001, 0, 500);
-    const before = feedAll(h, 0.15, room.end, 1_000);
-    const shout = feedAll(h, 0.6, before.end, 100);
-    const after = feedAll(h, 0.15, shout.end, 2_000);
+    const before = feedBumpy(h, 0.15, room.end, 1_000);
+    const shout = feedBumpy(h, 0.6, before.end, 100);
+    const after = feedBumpy(h, 0.15, shout.end, 2_000);
     expect(after.answers.map((a) => a.answer)).not.toContain("done");
   });
 });
@@ -487,7 +505,7 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
   it.each([0.1, 0.2])("a fan, then a 2 s question at %s over it, is done END_PAUSE_MS after the question ends", (voice) => {
     const h = createHearing(0);
     const speechEnd = 3_000;
-    const answers = run(h, speechEnd + 4_000, (t) => (t > 1_000 && t <= speechEnd ? voice : fanAt(t)));
+    const answers = run(h, speechEnd + 4_000, (t) => (t > 1_000 && t <= speechEnd ? bumpy(voice, t) : fanAt(t)));
     expect(h.heard()).toBe(true);
     const done = firstAt(answers, "done");
     expect(done).toBeDefined();
@@ -530,13 +548,15 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
     const speechEnd = 5_100;
     const answers = run(h, speechEnd + 3_000, (t) => {
       if (t <= 500 || t > speechEnd) return 0.001;
-      return t > laughStart && t <= laughEnd ? 0.45 : 0.15;
+      return bumpy(t > laughStart && t <= laughEnd ? 0.45 : 0.15, t);
     });
     expect(h.heard()).toBe(true);
-    // Every frame of speech after the laugh is still speech: no pause, so never done, until they stop.
-    expect(answers.filter((a) => a.t > laughEnd && a.t <= speechEnd).map((a) => a.answer)).toEqual(
-      Array(Math.round((speechEnd - laughEnd) / 50)).fill("speaking"),
-    );
+    // The laugh lifts the pause point, so a syllable's dip after it can read as a 50 ms pause. Normal speech is
+    // never a pause a syllable long (200 ms, four frames), so it is never done until they stop.
+    const afterLaugh = answers.filter((a) => a.t > laughEnd && a.t <= speechEnd).map((a) => (a.answer === "speaking" ? "s" : a.answer === "pause" ? "p" : "?"));
+    expect(afterLaugh).toHaveLength(Math.round((speechEnd - laughEnd) / 50));
+    expect(afterLaugh.join("")).toMatch(/^[sp]+$/);
+    expect(afterLaugh.join("")).not.toMatch(/p{4,}/);
     const done = firstAt(answers, "done");
     expect(done).toBeDefined();
     expect(done!).toBeGreaterThanOrEqual(speechEnd + END_PAUSE_MS - 50);
@@ -556,5 +576,82 @@ describe("createHearing: a pause is closer to the room than to your voice", () =
     const h = createHearing(0);
     for (let t = 50; t <= 500; t += 50) h.hear(0.01, t);
     expect(h.hear(0.05, 550)).toBe("speaking");
+  });
+
+  it("holds the steadiness numbers: the last 600 ms of loudness, and a spread under 0.08", () => {
+    expect(STEADY_WINDOW_MS).toBe(600);
+    expect(STEADY_SPREAD).toBe(0.08);
+  });
+
+  it("Safari's gain boost: a loud fan lifted over the pause point after speech is still done within END_PAUSE_MS + STEADY_WINDOW_MS", () => {
+    const h = createHearing(0);
+    const speechEnd = 3_000;
+    // Bumpy speech at 0.1 over the fan for 2 s; then the fan's level ramps up 30% over 3 s, keeping its jitter.
+    const answers = run(h, speechEnd + 6_000, (t) => {
+      if (t > 1_000 && t <= speechEnd) return bumpy(0.1, t);
+      return fanAt(t) * (1 + 0.3 * Math.min(1, Math.max(0, (t - speechEnd) / 3_000)));
+    });
+    expect(h.heard()).toBe(true);
+    expect(answers.filter((a) => a.t <= speechEnd).map((a) => a.answer)).not.toContain("done");
+    const done = firstAt(answers, "done");
+    expect(done).toBeDefined();
+    // The lifted fan really does read as speech for a while (the pause point is passed), so the pause rule alone would wait.
+    expect(answers.filter((a) => a.t > speechEnd && a.t < done!).map((a) => a.answer)).toContain("speaking");
+    expect(done!).toBeGreaterThanOrEqual(speechEnd + END_PAUSE_MS - 50);
+    expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + STEADY_WINDOW_MS + 100);
+  });
+
+  it("a long bumpy question, 10 s over a loud fan, is never done mid-speech", () => {
+    const h = createHearing(0);
+    const speechEnd = 11_000;
+    const answers = run(h, speechEnd + 3_000, (t) => (t > 1_000 && t <= speechEnd ? bumpy(0.15, t) : fanAt(t)));
+    expect(h.heard()).toBe(true);
+    expect(answers.filter((a) => a.t <= speechEnd).map((a) => a.answer)).not.toContain("done");
+    const done = firstAt(answers, "done");
+    expect(done).toBeDefined();
+    expect(done!).toBeGreaterThanOrEqual(speechEnd + END_PAUSE_MS - 50);
+    expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + 150);
+  });
+
+  it.each([
+    [0.06, 0.08],
+    [0.03, 0.04],
+  ])("bumpy speech only 1.33x over a fan at %s (speech at %s) is not cut off mid-speech", (fan, voice) => {
+    const h = createHearing(0);
+    const speechEnd = 6_000;
+    const answers = run(h, speechEnd + 3_000, (t) =>
+      t > 1_000 && t <= speechEnd ? bumpy(voice, t) : fanAt(t) * (fan / 0.06),
+    );
+    expect(h.heard()).toBe(true);
+    expect(answers.filter((a) => a.t <= speechEnd).map((a) => a.answer)).not.toContain("done");
+    const done = firstAt(answers, "done");
+    expect(done).toBeDefined();
+    expect(done!).toBeGreaterThanOrEqual(speechEnd + END_PAUSE_MS - 50);
+    expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + STEADY_WINDOW_MS + 100);
+  });
+
+  it("in a quiet room, after bumpy speech, is done at END_PAUSE_MS after the last loud frame (the original rule, unchanged)", () => {
+    const h = createHearing(0);
+    const speechEnd = 3_000;
+    const answers = run(h, speechEnd + 2_000, (t) => (t > 500 && t <= speechEnd ? bumpy(0.15, t) : 0.001));
+    expect(h.heard()).toBe(true);
+    const lastLoud = lastAt(answers, "speaking")!;
+    expect(lastLoud).toBeLessThanOrEqual(speechEnd);
+    const done = firstAt(answers, "done");
+    expect(done).toBe(lastLoud + END_PAUSE_MS);
+    expect(done!).toBeLessThanOrEqual(speechEnd + END_PAUSE_MS + 50);
+  });
+
+  it("a perfectly steady loud fan alone is nothing at NO_SPEECH_MS, never done: steadiness only counts once speech is heard", () => {
+    for (const level of [0.06, 0.3]) {
+      const h = createHearing(0);
+      const answers = run(h, NO_SPEECH_MS + 1_000, () => level);
+      expect(h.heard()).toBe(false);
+      expect(answers.map((a) => a.answer)).not.toContain("done");
+      const nothing = firstAt(answers, "nothing");
+      expect(nothing).toBeDefined();
+      expect(nothing!).toBeGreaterThanOrEqual(NO_SPEECH_MS);
+      expect(nothing!).toBeLessThanOrEqual(NO_SPEECH_MS + 50);
+    }
   });
 });
