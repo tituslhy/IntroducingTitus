@@ -121,15 +121,26 @@ export const STEADY_WINDOW_MS = 600;
  * 1.33 times over a loud fan, swings well over it.
  */
 export const STEADY_SPREAD = 0.08;
+/**
+ * Smooth only counts as finished when it is also clearly quieter than their voice: under this fraction of the speaking
+ * level. A fan Safari has turned up still sits well under the voice (about two thirds of it), while a held "uhhh" at
+ * speaking volume, which can be just as smooth, must not end the clip mid-word.
+ */
+export const STEADY_UNDER_VOICE = 0.75;
 
 export type Hearing = "waiting" | "speaking" | "pause" | "done" | "nothing";
 
+/** The average loudness of a run of frames. */
+function mean(frames: { level: number }[]): number {
+  return frames.reduce((n, f) => n + f.level, 0) / frames.length;
+}
+
 /** How much a run of loudness varies: its standard deviation over its mean (0 when it's all silence). */
 function spread(frames: { level: number }[]): number {
-  const mean = frames.reduce((n, f) => n + f.level, 0) / frames.length;
-  if (mean <= 0) return 0;
-  const variance = frames.reduce((n, f) => n + (f.level - mean) ** 2, 0) / frames.length;
-  return Math.sqrt(variance) / mean;
+  const m = mean(frames);
+  if (m <= 0) return 0;
+  const variance = frames.reduce((n, f) => n + (f.level - m) ** 2, 0) / frames.length;
+  return Math.sqrt(variance) / m;
 }
 
 /** Root mean square of one frame of samples (-1 to 1): how loud it is. */
@@ -183,7 +194,12 @@ export function createHearing(startedAt: number) {
       // Smooth for END_PAUSE_MS after speech: a fan, however loud, so they've finished.
       recent.push({ at: now, level });
       while (recent.length > 0 && now - recent[0].at > STEADY_WINDOW_MS) recent.shift();
-      if (recent.length >= 2 && now - recent[0].at >= STEADY_WINDOW_MS - 50 && spread(recent) < STEADY_SPREAD) {
+      if (
+        recent.length >= 2 &&
+        now - recent[0].at >= STEADY_WINDOW_MS - 50 &&
+        spread(recent) < STEADY_SPREAD &&
+        mean(recent) < STEADY_UNDER_VOICE * speakingLevel
+      ) {
         steadySince ??= now;
         if (now - steadySince >= END_PAUSE_MS) return "done";
       } else {
