@@ -12,6 +12,7 @@ import {
 } from "./VoiceReply";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import type { ReplyPlayerOptions } from "@/lib/voice-reply/player";
+import { resetVoiceDebugForTests } from "@/lib/voice-reply/debug";
 
 // ---- Fakes for the engine, the player and the browser checks (Tasks 3–5 are tested on their own) ----
 
@@ -45,6 +46,8 @@ class FakeEngine {
     this.listeners.add(cb);
     return () => void this.listeners.delete(cb);
   });
+  /** The diagnostics listeners (TEMPORARY, ?voicedebug): a test plays the worker's debug messages through them. */
+  debugListeners = new Set<(ev: string, d: Record<string, unknown>) => void>();
   speak = jest.fn((text: string) => {
     const id = ++this.lastId;
     let entry!: Spoken;
@@ -55,6 +58,10 @@ class FakeEngine {
     return { id, audio };
   });
   cancelAll = jest.fn();
+  onDebug = jest.fn((cb: (ev: string, d: Record<string, unknown>) => void) => {
+    this.debugListeners.add(cb);
+    return () => void this.debugListeners.delete(cb);
+  });
 
   progress(fraction: number) {
     this.listeners.forEach((cb) => cb(fraction));
@@ -945,6 +952,125 @@ describe("useVoiceReply", () => {
       await flush();
       expect(lastPhase(result)).toBe("failed");
       expect(mockPlayers).toHaveLength(0);
+    });
+  });
+
+  // TEMPORARY diagnostics (lib/voice-reply/debug.ts): the beacons a spoken reply sends, with ?voicedebug on.
+  describe("voice diagnostics (?voicedebug)", () => {
+    /** The beacons sent so far, parsed, in order. */
+    async function sentBeacons(): Promise<Array<{ ev: string; d: Record<string, unknown> }>> {
+      const calls = jest.mocked(navigator.sendBeacon).mock.calls;
+      return Promise.all(
+        calls.map(
+          ([, body]) =>
+            new Promise<{ ev: string; d: Record<string, unknown> }>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(JSON.parse(String(reader.result)));
+              reader.onerror = () => reject(reader.error);
+              reader.readAsText(body as Blob);
+            })
+        )
+      );
+    }
+    const openWith = (path: string) => window.history.replaceState({}, "", path);
+
+    /** Plays one whole spoken reply: begin, one sentence, its audio, the highlight, and done. */
+    async function speakOneReply(result: { current: ReturnType<typeof useVoiceReply> }) {
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+      await act(async () => mockEngine.spoken[0].resolve({ audio: new Float32Array(4), sampleRate: 24000 }));
+      act(() => player().opts.onSentence(0));
+      act(() => player().opts.onDone());
+    }
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+      window.localStorage.clear();
+      resetVoiceDebugForTests();
+      openWith("/");
+      Object.defineProperty(navigator, "sendBeacon", { value: jest.fn(() => true), configurable: true, writable: true });
+    });
+    afterEach(() => {
+      delete (navigator as unknown as { sendBeacon?: unknown }).sendBeacon;
+      resetVoiceDebugForTests();
+      window.sessionStorage.clear();
+      window.localStorage.clear();
+      openWith("/");
+    });
+
+    it("with no ?voicedebug, sends no beacon and asks the engine for neither a cap nor debug", async () => {
+      const { result } = await readyHook();
+      await speakOneReply(result);
+
+      expect(navigator.sendBeacon).not.toHaveBeenCalled();
+      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: undefined, debug: false });
+      expect(mockEngine.onDebug).not.toHaveBeenCalled();
+    });
+
+    it("with ?voicedebug=1, sends beacons for a spoken reply in order, speak-start and play included", async () => {
+      openWith("/?voicedebug=1");
+      const { result } = await readyHook();
+      await speakOneReply(result);
+
+      const events = (await sentBeacons()).map((b) => b.ev);
+      const order = ["page", "begin", "speak-start", "reply-finished", "tts-send", "tts-audio", "play", "played", "sentence", "hl-done", "done"];
+      let at = -1;
+      for (const ev of order) {
+        const next = events.indexOf(ev, at + 1);
+        expect({ ev, found: next > at }).toEqual({ ev, found: true });
+        at = next;
+      }
+      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: undefined, debug: true });
+    });
+
+    it("relays the worker's own debug messages as beacons", async () => {
+      openWith("/?voicedebug=1");
+      const { result } = await readyHook();
+      await speakOneReply(result);
+
+      const relay = jest.mocked(mockEngine.onDebug).mock.calls[0][0];
+      act(() => relay("w-piece", { id: 1, chars: 42, peak: 0.5 }));
+
+      expect((await sentBeacons()).at(-1)).toMatchObject({ ev: "w-piece", d: { id: 1, chars: 42, peak: 0.5 } });
+    });
+
+    it("with nohl, does not highlight the sentence being spoken", async () => {
+      openWith("/?voicedebug=nohl");
+      document.body.innerHTML = `<article id="copilot-msg-${KEY}">One here.</article>`;
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+
+      act(() => player().opts.onSentence(0));
+
+      expect(highlightSentence).not.toHaveBeenCalled();
+      const sentence = (await sentBeacons()).find((b) => b.ev === "sentence");
+      expect(sentence?.d).toMatchObject({ i: 0, hl: false });
+      document.body.innerHTML = "";
+    });
+
+    it("with nosession, leaves the audio session type alone", async () => {
+      openWith("/?voicedebug=nosession");
+      const session = { type: "auto" };
+      Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+      const { result } = renderHook(() => useVoiceReply());
+
+      act(() => result.current.prime());
+
+      expect(session.type).toBe("auto");
+      expect((await sentBeacons()).map((b) => b.ev)).toContain("session-skip");
+    });
+
+    it("with short, asks the engine for pieces of at most 60 characters", async () => {
+      openWith("/?voicedebug=short");
+      const { result } = await readyHook();
+      act(() => result.current.begin(KEY));
+      await flush();
+      act(() => result.current.finish("One here."));
+
+      expect(mockEngine.speak).toHaveBeenCalledWith("One here.", { max: 60, debug: true });
     });
   });
 });
