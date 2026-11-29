@@ -6875,6 +6875,52 @@ describe("CopilotBubble: voice reply", () => {
       expect(chatBody()).not.toHaveProperty("spoken");
     });
 
+    it("mic words, then recruiter mode with a job description pasted over them: the next typed question isn't spoken", async () => {
+      const JD =
+        "Staff GenAI Engineer at Acme. Build production RAG and multi-agent platforms on Kubernetes. Lead a small team.";
+      const BRIEF = {
+        roleTitle: "Staff GenAI Engineer",
+        company: "Acme",
+        verdict: "Strongest on production retrieval.",
+        requirements: [{ requirement: "Production RAG", fit: "strong", evidence: "I built it.", targets: [] }],
+      };
+      const chatFetch = global.fetch as jest.Mock;
+      global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+        url === "/api/fit"
+          ? ({ ok: true, status: 200, json: async () => ({ brief: BRIEF }) } as unknown as Response)
+          : chatFetch(url, init)
+      ) as unknown as typeof fetch;
+      const user = await openDrawer();
+      await speakIntoBox();
+
+      await user.click(screen.getByRole("button", { name: /i'm hiring/i }));
+      // Pasted over the spoken words: the box is never empty on the way.
+      fireEvent.change(screen.getByRole("textbox", { name: /job description/i }), { target: { value: JD } });
+      await user.click(screen.getByRole("button", { name: /check fit/i }));
+      await screen.findByRole("region", { name: /fit brief for staff genai engineer at acme/i });
+      expect(box()!.value).toBe("");
+
+      await user.type(box()!, "What did you build there?{Enter}");
+      await flush();
+
+      const chat = (global.fetch as jest.Mock).mock.calls.filter(([url]) => url === "/api/chat");
+      expect(chat).toHaveLength(1);
+      expect(JSON.parse(chat[0][1].body)).not.toHaveProperty("spoken");
+      expect(screen.queryByText("spoken")).toBeNull();
+      expect(engine().speak).not.toHaveBeenCalled();
+    });
+
+    it("mic words, recruiter mode, then straight back to chat: the box's words are no longer spoken", async () => {
+      const user = await openDrawer();
+      await speakIntoBox();
+      await user.click(screen.getByRole("button", { name: /i'm hiring/i }));
+      await user.click(screen.getByRole("button", { name: /back to chat/i }));
+
+      await sendSpoken(user);
+
+      expect(chatBody()).not.toHaveProperty("spoken");
+    });
+
     it("mic words lightly edited: still spoken", async () => {
       const user = await openDrawer();
       await speakIntoBox();

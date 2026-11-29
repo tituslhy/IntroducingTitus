@@ -1041,6 +1041,8 @@ export default function CopilotBubble({
     // A clip being recorded was for the chat box: drop it rather than land it in the job description.
     cancelVoice();
     clearVoiceProblem();
+    // The box's words are a job description now, never a spoken question (even pasted over the mic's words).
+    spokenDraftRef.current = false;
     setMode("fit");
     setFitNotice(null);
     setIsExpanded(true);
@@ -1119,6 +1121,7 @@ export default function CopilotBubble({
         { id: crypto.randomUUID(), role: "assistant", content: fitBriefToText(brief), brief },
       ]);
       setInput("");
+      spokenDraftRef.current = false;
       setMode("chat");
       setLiveMessage("Fit brief ready");
     } catch (error) {
