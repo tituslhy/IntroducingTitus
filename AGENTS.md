@@ -79,7 +79,7 @@ Do not deviate from this stack unless explicitly instructed.
   - **Same same but different:** each page keeps this grammar but may add its own flair. Writing is a
     newspaper (*The Titus Times*, mock `design/rethink/writing-paper.html`): editions by year, one desk per theme.
     Experience is a desk of **staff passes** (mock `design/rethink/experience-passes.html`), one per role in its
-    company's colour and logo; picking one up shows that role right under the desk, one at a time, and "Show all roles" lists every one. Projects is a cinema
+    company's colour and logo; picking one up shows that role right under the desk, one at a time (when Ask Titus names several roles, it picks up all their passes and shows those roles together, until the visitor picks one again), and "Show all roles" lists every one. Projects is a cinema
     (mock `design/rethink/projects-reel.html`): each project has a **projector** (`components/projects/Projector`) that plays
     its title card then its stills by itself while on screen (pauses on hover, a frame pick or Pause; starts paused for
     reduced motion); fictional-bassoon also plays its architecture diagram; Illumina, built at work, plays two diagrams instead of screenshots; earlier work shares one projector;

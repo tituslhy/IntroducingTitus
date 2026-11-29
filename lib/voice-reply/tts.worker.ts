@@ -10,7 +10,7 @@ import "./stream-polyfill";
 import { AutoTokenizer, StyleTextToSpeech2Model, env } from "@huggingface/transformers";
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { KOKORO_DTYPE, KOKORO_MODEL, KOKORO_VOICE, ORT_PATH } from "./config";
-import { dropCancelled, joinAudio, modelProgress, type FileProgress, type LoadEvent } from "./worker-logic";
+import { dropCancelled, joinAudio, modelProgress, splitForVoice, type FileProgress, type LoadEvent } from "./worker-logic";
 
 type Voice = Parameters<KokoroTTS["generate"]>[1] extends infer O ? (O extends { voice?: infer V } ? V : never) : never;
 
@@ -57,7 +57,14 @@ function load(): Promise<KokoroTTS> {
             dtype: KOKORO_DTYPE,
             device: "webgpu",
             progress_callback,
-            session_options: { graphOptimizationLevel: "basic" },
+            session_options: {
+              graphOptimizationLevel: "basic",
+              // Every sentence is a different length, so its GPU buffers come in new sizes. By default the runtime
+              // keeps freed buffers to reuse, rounded up to size buckets, for as long as the voice lives: sentence
+              // after sentence the GPU memory only grows, and on an iPhone a long reply ran Safari out of memory (it
+              // reloads the page). "lazyRelease" frees them at the end of each run instead.
+              executionProviders: [{ name: "webgpu", storageBufferCacheMode: "lazyRelease" }],
+            },
           }),
           AutoTokenizer.from_pretrained(KOKORO_MODEL, { progress_callback }),
         ]);
@@ -76,18 +83,21 @@ function load(): Promise<KokoroTTS> {
 }
 
 async function makeAudio(tts: KokoroTTS, text: string) {
-  // Given a plain string, stream() never closes its splitter and waits forever after the last sentence: hand it
-  // a closed one.
-  const splitter = new TextSplitterStream();
-  splitter.push(text);
-  splitter.close();
-  // kokoro's own splitter can cut a sentence ours keeps whole (". " before a digit, "?" before lowercase): every
-  // chunk is kept and joined, or only the last part would be spoken.
+  // A long sentence is made in pieces, to keep the model's memory small (splitForVoice), and kokoro's own splitter
+  // can cut a piece further (". " before a digit, "?" before lowercase): every chunk is kept and joined, or only the
+  // last part would be spoken.
   const parts: Float32Array[] = [];
   let sampleRate = 0;
-  for await (const chunk of tts.stream(splitter, { voice: KOKORO_VOICE as Voice })) {
-    parts.push(chunk.audio.audio as Float32Array);
-    sampleRate = chunk.audio.sampling_rate;
+  for (const piece of splitForVoice(text)) {
+    // Given a plain string, stream() never closes its splitter and waits forever after the last sentence: hand it
+    // a closed one.
+    const splitter = new TextSplitterStream();
+    splitter.push(piece);
+    splitter.close();
+    for await (const chunk of tts.stream(splitter, { voice: KOKORO_VOICE as Voice })) {
+      parts.push(chunk.audio.audio as Float32Array);
+      sampleRate = chunk.audio.sampling_rate;
+    }
   }
   if (parts.length === 0) throw new Error("Nothing to say.");
   return { audio: joinAudio(parts), sampleRate };

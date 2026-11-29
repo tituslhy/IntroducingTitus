@@ -446,6 +446,15 @@ export default function ColophonPage() {
                   </a>
                   , with what changed and why.
                 </p>
+                <p className={`${prose} mt-4`}>
+                  Memory was the next wall. A long spoken reply made Safari on an iPhone reload the page, most likely
+                  because it ran out. Two things keep memory down now: the runtime frees its GPU buffers as soon as each
+                  piece of speech is made, instead of keeping them to reuse, and a long sentence is made in pieces of a
+                  clause or two, so the model never holds much at once. In case a phone runs out anyway, the drawer leaves one mark
+                  in this tab&rsquo;s session storage while I speak and wipes it when I stop. If a page opens with the mark
+                  still there, the last one died mid-sentence, so the voice stays off for the rest of the visit and I write
+                  my replies out. Closing the tab clears it.
+                </p>
                 </>,
               ],
             ]}

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DOWNLOAD_MB, MODEL_FILE_URL } from "@/lib/voice-reply/config";
+import { clearSpeaking, markSpeaking, tabStorage, voiceOffAfterCrash } from "@/lib/voice-reply/crash-guard";
 import { getVoiceEngine, type SpokenAudio } from "@/lib/voice-reply/engine";
 import { clearHighlight, highlightSentence } from "@/lib/voice-reply/highlight";
 import { createReplyPlayer, type PlayerContext, type ReplyPlayer } from "@/lib/voice-reply/player";
@@ -142,6 +143,9 @@ function createController(ui: UI) {
   let loading: Promise<void> | null = null;
   let maxFraction = 0;
   let voiceFailed = false;
+  /** An earlier page in this tab died while speaking (lib/voice-reply/crash-guard): read once, before this one speaks. */
+  let offAfterCrash: boolean | null = null;
+  const crashedBefore = () => (offAfterCrash ??= voiceOffAfterCrash(tabStorage()));
   let offerOpen = false;
   let accepted = false;
   let declined = false;
@@ -167,7 +171,9 @@ function createController(ui: UI) {
         nav ? canSpeak(nav as unknown as Parameters<typeof canSpeak>[0]) : Promise.resolve(false),
         isVoiceCached(typeof caches === "undefined" ? undefined : caches, MODEL_FILE_URL),
       ]);
-      if (!speak) ui.noVoice();
+      // After a crash mid-speech the voice stays off for the visit: replies are written out, as on a failure.
+      if (crashedBefore()) voiceFailed = true;
+      if (!speak || voiceFailed) ui.noVoice();
       const coarsePointer =
         typeof window !== "undefined" && typeof window.matchMedia === "function"
           ? !!window.matchMedia("(pointer: coarse)")?.matches
@@ -220,7 +226,7 @@ function createController(ui: UI) {
    */
   function canPlay(): boolean {
     const device = known ? known.speak : hasGpu();
-    return device && !declined && !voiceFailed && engine().state !== "failed";
+    return device && !declined && !voiceFailed && !crashedBefore() && engine().state !== "failed";
   }
 
   /**
@@ -244,6 +250,7 @@ function createController(ui: UI) {
     if (player) {
       player.stop();
       player = null;
+      clearSpeaking(tabStorage());
     }
     // Safe on an idle engine; and the page's one engine may already be speaking for an earlier mount of the drawer.
     engine().cancelAll();
@@ -255,6 +262,7 @@ function createController(ui: UI) {
       player.stop();
       player = null;
     }
+    clearSpeaking(tabStorage());
     engine().cancelAll();
     clearHighlight();
     setMode("failed", "failed");
@@ -309,6 +317,8 @@ function createController(ui: UI) {
       }
     }
     if (!ctx) return fail();
+    // Read before this page leaves its own mark, so the mark is never taken for an earlier page's.
+    if (crashedBefore()) return fail();
     const p = createReplyPlayer(ctx as unknown as PlayerContext, {
       onSentence: (index) => {
         if (player !== p) return;
@@ -318,6 +328,7 @@ function createController(ui: UI) {
         if (player !== p) return;
         p.stop();
         player = null;
+        clearSpeaking(tabStorage());
         clearHighlight();
         setMode("done", "done");
       },
@@ -328,6 +339,8 @@ function createController(ui: UI) {
     });
     player = p;
     r.sent = 0;
+    // Wiped when it stops (halt, fail, done) or the page closes normally (pagehide): left behind only by a crash.
+    markSpeaking(tabStorage());
     setMode("speaking", "speaking");
     flush(r.finished);
   }
@@ -492,6 +505,12 @@ export function useVoiceReply(): VoiceReply {
     })
   );
   useEffect(() => () => ctl.dispose(), [ctl]);
+  // A reload or a link away while speaking is not a crash: wipe the mark (lib/voice-reply/crash-guard).
+  useEffect(() => {
+    const onHide = () => clearSpeaking(tabStorage());
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, []);
 
   const status = useMemo(() => (view ? { ...view, ...download } : null), [view, download]);
   return useMemo(

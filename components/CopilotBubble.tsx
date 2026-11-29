@@ -478,7 +478,8 @@ export default function CopilotBubble({
           spotlightRef.current = { els: lit, timer };
         });
       };
-      // A role the Experience page is keeping hidden is shown first.
+      // A role the Experience page is keeping hidden is shown first (any other roles in the stop come with
+      // SHOW_EVENT: PassDesk lifts every pass it names).
       const shown = reveal(els[0]);
       if (shown) void shown.then(go);
       else go();
@@ -854,7 +855,7 @@ export default function CopilotBubble({
         moveTimerRef.current = setTimeout(() => {
           moveTimerRef.current = null;
           if (interactedRef.current) return;
-          const stops = groupStops(replyTargets, targetsById).map((s) => withPick(s, replyPick ?? undefined));
+          const stops = groupStops(replyTargets, targetsById, { groupRoles: true }).map((s) => withPick(s, replyPick ?? undefined));
           // A reply that picked articles goes to them; otherwise to a stop on this page if there is one.
           const i = replyPick ? stops.findIndex((s) => s.ids.includes("writing")) : firstStop(stops, window.location.pathname);
           const samePage = stops[i]?.path === window.location.pathname;
@@ -1569,7 +1570,7 @@ export default function CopilotBubble({
                 {!streamingNow && pillTargets && pillTargets.length > 0 && (
                   <StopPills
                     // In the order the finished reply names them.
-                    stops={orderStops(groupStops(pillTargets, targetsById), msg.content, targetsById)}
+                    stops={orderStops(groupStops(pillTargets, targetsById, { groupRoles: true }), msg.content, targetsById)}
                     pathname={pathname}
                     onPick={(stop) => onStopClick(stop, msg.id)}
                   />
