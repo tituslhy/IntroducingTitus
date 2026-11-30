@@ -2,8 +2,23 @@ import { droppedSlugs, mergeSources, type Parsed } from "./parse";
 
 // Pure functions only: fixtures are built in memory, nothing touches the network or the disk.
 
-/** A minimal Parsed fixture. Only slug and title matter to these functions. */
-const post = (slug: string, title = `Title for ${slug}`): Parsed => ({ slug, title }) as Parsed;
+/** A stable 12-hex-digit stand-in for Medium's post id, derived from the slug (unique per slug in these fixtures). */
+function idFor(slug: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (const ch of slug) {
+    h1 = Math.imul(h1 ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ch.charCodeAt(0), 0x5bd1e995) >>> 0;
+  }
+  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0").slice(0, 4);
+}
+
+/**
+ * A minimal Parsed fixture. Only slug, title and url matter to these functions. The url is the realistic
+ * https://medium.com/@tituslhy/<slug>-<id> form, so postId(url) gives the id that mergeSources clashes on.
+ */
+const post = (slug: string, title = `Title for ${slug}`, id = idFor(slug)): Parsed =>
+  ({ slug, title, url: `https://medium.com/@tituslhy/${slug}-${id}` }) as Parsed;
 
 describe("mergeSources", () => {
   it("keeps the export's copy when a feed post has the same slug", () => {
@@ -61,6 +76,29 @@ describe("mergeSources", () => {
     expect(feed).toEqual(feedBefore);
     expect(exported).toHaveLength(1);
     expect(feed).toHaveLength(2);
+  });
+  it("clashes by post id: a feed post with the same id under a new slug is the export's article, not a new one", () => {
+    // Medium changes the slug when a title is edited after publishing; the id stays.
+    const id = "0123456789ab";
+    const exported = [post("old-title-slug", "Export title", id)];
+    const feed = [post("new-title-slug", "Feed title", id)];
+
+    const { parsed, feedDuplicates } = mergeSources(exported, feed);
+
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].slug).toBe("old-title-slug");
+    expect(parsed[0].title).toBe("Export title");
+    expect(feedDuplicates).toBe(1);
+  });
+
+  it("keeps only the first feed copy of an id repeated in the feed, even when its slug changed", () => {
+    const exported = [post("export-a")];
+    const feed = [post("feed-title-v1", "First copy", "fedcba987654"), post("feed-title-v2", "Second copy", "fedcba987654")];
+
+    const { parsed, feedDuplicates } = mergeSources(exported, feed);
+
+    expect(parsed.map((p) => p.title)).toEqual(["Title for export-a", "First copy"]);
+    expect(feedDuplicates).toBe(1);
   });
 });
 

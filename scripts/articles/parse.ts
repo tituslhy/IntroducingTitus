@@ -195,19 +195,21 @@ export function parseSavedPage(html: string): Parsed | { skip: string } {
 export const postId = (url: string) => new URL(url).pathname.split("/").filter(Boolean).pop()?.split("-").pop() ?? "";
 
 /**
- * Export + joint articles, then the feed posts the export doesn't have. On a slug clash the
- * export's copy wins and the clash is counted (a feed slug repeated within the feed counts too).
+ * Export + joint articles, then the feed posts the export doesn't have. Posts are matched by Medium post
+ * id, not slug: Medium changes the slug when a title is edited after publishing. On a clash the export's
+ * copy wins and the clash is counted (a post repeated within the feed counts too).
  */
 export function mergeSources(exported: Parsed[], feed: Parsed[]): { parsed: Parsed[]; feedDuplicates: number } {
-  const seen = new Set(exported.map((a) => a.slug));
+  const seen = new Set(exported.map((a) => postId(a.url)));
   const added: Parsed[] = [];
   let feedDuplicates = 0;
   for (const post of feed) {
-    if (seen.has(post.slug)) {
+    const id = postId(post.url);
+    if (seen.has(id)) {
       feedDuplicates++;
       continue;
     }
-    seen.add(post.slug);
+    seen.add(id);
     added.push(post);
   }
   return { parsed: [...exported, ...added], feedDuplicates };
