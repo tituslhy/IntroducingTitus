@@ -228,6 +228,24 @@ describe('WritingPaper', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Ask what to read first' }))
       expect(openCopilot).toHaveBeenCalledWith('chat', 'Which of your articles should I read first?')
     })
+
+    it('links “On the wire” to the MCP section of the colophon, in amber, just after the Ask pill', () => {
+      renderPaper()
+      const link = screen.getByRole('link', { name: 'On the wire: plug this paper into your agent →' })
+      expect(link).toHaveAttribute('href', '/colophon#mcp')
+      expect(link).toHaveClass('text-amber')
+      const ask = screen.getByRole('button', { name: 'Ask what to read first' })
+      expect(ask.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('shows the MCP link in every edition and desk, not only the newest', () => {
+      renderPaper()
+      const link = () => screen.getByRole('link', { name: 'On the wire: plug this paper into your agent →' })
+      fireEvent.click(screen.getByRole('button', { name: /^2024/ }))
+      expect(link()).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /^Blockchain/ }))
+      expect(link()).toBeInTheDocument()
+    })
   })
 
   describe('dateline', () => {
@@ -712,6 +730,15 @@ describe('a pick from Ask Titus (?read=)', () => {
     expect(screen.queryByText('A special edition, picked by Ask Titus')).toBeNull()
     expect(screen.getByRole('button', { name: /^2026/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Headline one')
+  })
+
+  it('keeps the MCP link in the masthead while a pick is showing', () => {
+    mockSearch = `read=${FIVE},${TWO}`
+    renderPaper({ stories: PICKABLE })
+    expect(screen.getByText('A special edition, picked by Ask Titus')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'On the wire: plug this paper into your agent →' })
+    expect(link).toHaveAttribute('href', '/colophon#mcp')
+    expect(link.closest('header')).not.toBeNull()
   })
 });
 

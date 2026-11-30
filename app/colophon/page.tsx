@@ -3,11 +3,12 @@ import type { Metadata } from 'next'
 import Footer from '@/components/Footer'
 import Reveal from '@/components/Reveal'
 import ReplyDiagram from '@/components/colophon/ReplyDiagram'
+import CopyLine from '@/components/colophon/CopyLine'
 import RecruiterModeButton from '@/components/colophon/RecruiterModeButton'
 import TryIt from '@/components/colophon/TryIt'
 import { ARTICLES } from '@/lib/articles'
 import { loadColophonTraces, stepsFor, titlesFor } from '@/lib/colophon-traces-load'
-import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH, numberToWords } from '@/lib/content'
+import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH, MCP_URL, numberToWords } from '@/lib/content'
 import { loadScorecard, type Scorecard } from '@/lib/eval-results'
 import { FIT_LEVEL_LABELS, NOT_ON_FILE_NOTE, type FitBrief } from '@/lib/fit-brief'
 import { PAGE_TARGETS, SITE_PAGES, SOCIAL } from '@/lib/profile'
@@ -81,9 +82,13 @@ const WONT_DO = [
   'Speculate about my weaknesses, or invent a “balanced” critique to sound objective.',
   'Rate me, or rank me against candidates it can’t see. It shows the evidence and leaves the judging to you.',
   'Invent a project, a skill or an article. If it isn’t on file, it says so.',
+  'Chat or answer over MCP. That server hands your agent my articles and nothing else: it never chats, answers or calls a model.',
   'Tell you what I’d use today instead of what an article says. It says when I wrote it and points you to the project’s current docs.',
   'Remember you between visits. The conversation lives in your browser tab and ends with it. Conversations are logged, privately, so I can see where it goes wrong and fix it; they’re never published.',
 ]
+
+const MCP_CLAUDE_CODE = `claude mcp add --transport http titus-writing ${MCP_URL}`
+const MCP_JSON = JSON.stringify({ mcpServers: { 'titus-writing': { url: MCP_URL } } })
 
 /** Clearly labelled example: every claim in it is on the page above it. */
 const EXAMPLE_BRIEF: FitBrief = {
@@ -118,12 +123,15 @@ const EXAMPLE_BRIEF: FitBrief = {
 function Section({
   folio,
   title,
+  id,
   children,
   full,
   rows,
 }: {
   folio: string
   title: string
+  /** A stable anchor (the folio-based ids shift when sections are added). */
+  id?: string
   children: React.ReactNode
   full?: React.ReactNode
   /** Sub-parts after `full`: each label pinned in the left column, its text on the right. */
@@ -132,8 +140,9 @@ function Section({
   return (
     <Reveal>
       <section
+        id={id}
         aria-labelledby={`colophon-${folio}`}
-        className="mt-[clamp(32px,4.5vw,56px)] grid grid-cols-1 gap-y-5 border-t border-rule pt-[clamp(28px,4vw,44px)] min-[900px]:grid-cols-[minmax(0,300px)_minmax(0,1fr)] min-[900px]:gap-x-12"
+        className="mt-[clamp(32px,4.5vw,56px)] scroll-mt-24 grid grid-cols-1 gap-y-5 border-t border-rule pt-[clamp(28px,4vw,44px)] min-[900px]:grid-cols-[minmax(0,300px)_minmax(0,1fr)] min-[900px]:gap-x-12"
       >
         <h2 id={`colophon-${folio}`} className="m-0 flex flex-col gap-2">
           <span className="font-mono text-[11px] font-semibold tracking-[0.16em] text-amber">{folio}</span>
@@ -516,6 +525,53 @@ export default function ColophonPage() {
             </div>
           </Section>
 
+          <Section
+            folio={next()}
+            id="mcp"
+            title="Plug my writing into your agent"
+            rows={[
+              [
+                'The tools',
+                <ul key="tools" className="border-t border-rule">
+                  {[
+                    ['search_writing', 'finds my articles on up to three topics, three at a time.'],
+                    ['read_article', 'reads one in full, or just one section of it.'],
+                    ['browse_writing', 'lists my whole library by theme, in one call.'],
+                  ].map(([name, what]) => (
+                    <li key={name} className="border-b border-rule py-2.5 text-[15.5px] leading-snug text-ink">
+                      <code className="font-mono text-[13px] text-amber">{name}</code> {what}
+                    </li>
+                  ))}
+                </ul>,
+              ],
+              [
+                'How it works',
+                <p key="how" className={prose}>
+                  Jev ranks every article, and the server hands over three at a time. Your model asks for more and does the
+                  thinking, on your tokens; I pay only for the searches.
+                </p>,
+              ],
+              ['Claude Code', <CopyLine key="cc" text={MCP_CLAUDE_CODE} label="the Claude Code command" />],
+              ['Cursor and others', <CopyLine key="json" text={MCP_JSON} label="the client config" />],
+              [
+                'Limits and privacy',
+                <p key="limits" className={prose}>
+                  About 20 requests a minute in all, and 10 new searches a minute. Search terms aren’t logged, only timing and
+                  counts.
+                </p>,
+              ],
+            ]}
+          >
+            <p className={prose}>
+              My articles are open to your own agent too. This is an MCP server (MCP is the Model Context Protocol, the open
+              standard for plugging tools and data into an agent), over Streamable HTTP. It serves my Medium articles and
+              nothing else. It is read-only, and it never chats.
+            </p>
+            <div className="mt-4 max-w-[75ch]">
+              <CopyLine text={MCP_URL} label="the server URL" />
+            </div>
+          </Section>
+
           {scorecard && (
             <Section folio={next()} title="How it’s tested">
               <p className={`${prose} mb-5`}>
@@ -542,7 +598,7 @@ export default function ColophonPage() {
 
           <Section folio={next()} title="Stack">
             <p className="font-mono text-[12.5px] leading-relaxed tracking-[0.02em] text-ink">
-              Next.js · a ~70-line tool loop on the OpenAI Responses API · Jev (TypeSafe AI) · A2UI v1.0 (Google) · Vercel
+              Next.js · a ~70-line tool loop on the OpenAI Responses API · Jev (TypeSafe AI) · A2UI v1.0 (Google) · mcp-handler (MCP TypeScript SDK) · Vercel
             </p>
             <p className={`${prose} mt-3`}>
               No agent framework. Four tools and at most four rounds is one loop, and a loop I can read end to end is one

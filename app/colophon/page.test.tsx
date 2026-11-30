@@ -54,13 +54,14 @@ describe("ColophonPage sections", () => {
     render(<ColophonPage />);
 
     const headings = sectionTitles();
-    expect(headings.map((h) => h.slice(0, 2))).toEqual(["01", "02", "03", "04", "05", "06", "07"]);
+    expect(headings.map((h) => h.slice(0, 2))).toEqual(["01", "02", "03", "04", "05", "06", "07", "08"]);
     expect(headings.map((h) => h.slice(2))).toEqual([
       "The short version",
       "Anatomy of a reply",
       "One source of truth",
       "Guardrails",
       "Recruiter mode",
+      "Plug my writing into your agent",
       "What it won’t do",
       "Stack",
     ]);
@@ -77,8 +78,8 @@ describe("ColophonPage sections", () => {
     render(<ColophonPage />);
 
     const headings = sectionTitles();
-    expect(headings.map((h) => h.slice(0, 2))).toEqual(["01", "02", "03", "04", "05", "06", "07", "08"]);
-    expect(headings[5].slice(2)).toBe("How it’s tested");
+    expect(headings.map((h) => h.slice(0, 2))).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
+    expect(headings[6].slice(2)).toBe("How it’s tested");
 
     const section = screen.getByRole("heading", { name: /how it.s tested/i }).closest("section") as HTMLElement;
     const scoped = within(section);
@@ -759,5 +760,119 @@ describe("ColophonPage short version", () => {
     const text = screen.getByText(/It speaks as me, from the same data/);
     expect(text.tagName).toBe("P");
     expect(text.childElementCount).toBe(0);
+  });
+});
+
+describe("ColophonPage MCP section (#mcp)", () => {
+  const MCP_TITLE = "Plug my writing into your agent";
+  const URL = "https://introducing-titus.vercel.app/api/mcp";
+  const SETUP = `claude mcp add --transport http titus-writing ${URL}`;
+  const JSON_SNIPPET = '{"mcpServers":{"titus-writing":{"url":"https://introducing-titus.vercel.app/api/mcp"}}}';
+
+  function mcpSection(): HTMLElement {
+    const section = document.getElementById("mcp");
+    if (!section) throw new Error("no element with id mcp");
+    return section;
+  }
+
+  beforeEach(() => {
+    jest.mocked(loadScorecard).mockReturnValue(null);
+  });
+
+  it("is a section with the stable id mcp, headed by its title", () => {
+    render(<ColophonPage />);
+
+    const section = mcpSection();
+    expect(section.tagName).toBe("SECTION");
+    expect(within(section).getByRole("heading", { level: 2 }).textContent).toContain(MCP_TITLE);
+  });
+
+  it("sits after Recruiter mode and before What it won’t do, with no scorecard", () => {
+    render(<ColophonPage />);
+
+    const titles = sectionTitles().map((h) => h.slice(2));
+    expect(titles.indexOf(MCP_TITLE)).toBeGreaterThan(titles.indexOf("Recruiter mode"));
+    expect(titles.indexOf("What it won’t do")).toBeGreaterThan(titles.indexOf(MCP_TITLE));
+  });
+
+  it("sits after Recruiter mode, before How it’s tested, and How it’s tested before What it won’t do, with a scorecard", () => {
+    jest.mocked(loadScorecard).mockReturnValue(scorecard);
+    render(<ColophonPage />);
+
+    const titles = sectionTitles().map((h) => h.slice(2));
+    expect(titles.indexOf(MCP_TITLE)).toBeGreaterThan(titles.indexOf("Recruiter mode"));
+    expect(titles.indexOf("How it’s tested")).toBeGreaterThan(titles.indexOf(MCP_TITLE));
+    expect(titles.indexOf("What it won’t do")).toBeGreaterThan(titles.indexOf("How it’s tested"));
+  });
+
+  it("names MCP and the Model Context Protocol, and spells out the Model Context Protocol only once on the page", () => {
+    render(<ColophonPage />);
+
+    const section = mcpSection();
+    expect(section.textContent).toMatch(/\bMCP\b/);
+    expect(section.textContent).toContain("Model Context Protocol");
+    const occurrences = (document.body.textContent ?? "").split("Model Context Protocol").length - 1;
+    expect(occurrences).toBe(1);
+  });
+
+  it("gives the full server URL in a copy line", () => {
+    render(<ColophonPage />);
+
+    const section = mcpSection();
+    expect(within(section).getByText(URL, { selector: "code" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Copy the server URL" })).toBeInTheDocument();
+  });
+
+  it("gives the claude mcp add setup line in a copy line", () => {
+    render(<ColophonPage />);
+
+    const section = mcpSection();
+    expect(within(section).getByText(SETUP, { selector: "code" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Copy the Claude Code command" })).toBeInTheDocument();
+  });
+
+  it("gives the mcpServers JSON snippet in a copy line", () => {
+    render(<ColophonPage />);
+
+    const section = mcpSection();
+    expect(within(section).getByText(JSON_SNIPPET, { selector: "code" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Copy the client config" })).toBeInTheDocument();
+  });
+
+  it.each(["search_writing", "read_article", "browse_writing"])("names the %s tool in code", (name) => {
+    render(<ColophonPage />);
+
+    expect(within(mcpSection()).getByText(name, { selector: "code" })).toBeInTheDocument();
+  });
+
+  it("states the request and search limits, and that search terms are not logged", () => {
+    render(<ColophonPage />);
+
+    const text = mcpSection().textContent ?? "";
+    expect(text).toContain("About 20 requests a minute in all, and 10 new searches a minute.");
+    expect(text).toContain("Search terms aren’t logged, only timing and counts.");
+  });
+
+  it("has no exclamation marks and no emoji", () => {
+    render(<ColophonPage />);
+
+    const text = mcpSection().textContent ?? "";
+    expect(text).not.toContain("!");
+    // Emoji are astral characters (surrogate pairs) or in the dingbat block; no u-flag needed for the target.
+    expect(text).not.toMatch(/[\uD800-\uDFFF]|[\u2600-\u27BF]/);
+  });
+
+  it("the stack section names mcp-handler", () => {
+    render(<ColophonPage />);
+
+    const stack = screen.getByRole("heading", { level: 2, name: /stack/i }).closest("section") as HTMLElement;
+    expect(stack.textContent).toContain("mcp-handler");
+  });
+
+  it("the won’t-do list says it never chats over MCP", () => {
+    render(<ColophonPage />);
+
+    const section = screen.getByRole("heading", { level: 2, name: /what it won[’']t do/i }).closest("section") as HTMLElement;
+    expect(within(section).getByText(/^Chat or answer over MCP/)).toBeInTheDocument();
   });
 });
