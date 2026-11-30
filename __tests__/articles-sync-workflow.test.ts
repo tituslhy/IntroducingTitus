@@ -6,9 +6,13 @@ import yaml from 'js-yaml';
 // Security-shape guards for the daily articles sync workflow.
 const WORKFLOW_PATH = ['.github', 'workflows', 'articles-sync.yml'];
 const JOB = 'sync';
-const SECRET_NAME = 'OPENAI_API_KEY_ARTICLES';
-const SECRET_EXPR = '${{ secrets.OPENAI_API_KEY_ARTICLES }}';
-const ALLOWED_SECRETS = [SECRET_NAME, 'GITHUB_TOKEN'];
+const SECRET_NAME = 'OPENAI_API_KEY';
+const SECRET_EXPR = '${{ secrets.OPENAI_API_KEY }}';
+const SECRET_REF = /secrets\.OPENAI_API_KEY\s*\}\}/;
+const LANGSMITH_SECRET_NAME = 'LANGSMITH_API_KEY';
+const LANGSMITH_SECRET_EXPR = '${{ secrets.LANGSMITH_API_KEY }}';
+const LANGSMITH_SECRET_REF = /secrets\.LANGSMITH_API_KEY\s*\}\}/;
+const ALLOWED_SECRETS = [SECRET_NAME, LANGSMITH_SECRET_NAME, 'GITHUB_TOKEN'];
 const FORBIDDEN_PUSHES = ['git push origin main', 'HEAD:main', 'git push origin HEAD:refs/heads/main'];
 
 type Step = {
@@ -96,6 +100,17 @@ function misses(text: string, needles: string[]): string[] {
   return needles.filter((n) => !text.includes(n));
 }
 
+// Ids of the steps whose serialised form contains the needle.
+function stepIdsContaining(needle: RegExp): (string | undefined)[] {
+  return allSteps()
+    .filter((s) => needle.test(JSON.stringify(s)))
+    .map((s) => s.id);
+}
+
+function countIn(text: string, needle: RegExp): number {
+  return text.match(new RegExp(needle.source, 'g'))?.length ?? 0;
+}
+
 describe('articles-sync workflow', () => {
   beforeAll(() => {
     raw = readRepoFile(WORKFLOW_PATH);
@@ -108,6 +123,20 @@ describe('articles-sync workflow', () => {
       startsWithHash: firstLine.startsWith('#'),
       missing: misses(raw.split('\n').filter((l) => l.startsWith('#')).join('\n'), [SECRET_NAME, 'pretend_new']),
     }).toEqual({ startsWithHash: true, missing: [] });
+  });
+
+  it('header comment gives the gh command for the OpenAI secret, not a longer name', () => {
+    const comments = raw.split('\n').filter((l) => l.startsWith('#')).join('\n');
+    expect({
+      ghCommand: /gh secret set OPENAI_API_KEY(?!_)/.test(comments),
+    }).toEqual({ ghCommand: true });
+  });
+
+  it('header comment mentions LANGSMITH_API_KEY and the personal-website project', () => {
+    const comments = raw.split('\n').filter((l) => l.startsWith('#')).join('\n');
+    expect({
+      missing: misses(comments, [LANGSMITH_SECRET_NAME, 'personal-website']),
+    }).toEqual({ missing: [] });
   });
 
   it('single job named sync', () => {
@@ -158,22 +187,44 @@ describe('articles-sync workflow', () => {
 
   it('(2) the OpenAI secret appears in exactly one step: sync, mapped to OPENAI_API_KEY', () => {
     const body = bodyText();
-    const stepsWithSecret = allSteps()
-      .filter((s) => JSON.stringify(s).includes(SECRET_NAME))
-      .map((s) => s.id);
     const syncStep = stepById('sync');
     expect({
-      stepsWithSecret,
-      bodyOccurrences: body.split(SECRET_NAME).length - 1,
-      envName: syncStep.env?.OPENAI_API_KEY,
+      stepsWithSecret: stepIdsContaining(SECRET_REF),
+      bodyOccurrences: countIn(body, SECRET_REF),
+      envValue: syncStep.env?.OPENAI_API_KEY,
     }).toEqual({
       stepsWithSecret: ['sync'],
       bodyOccurrences: 1,
-      envName: SECRET_EXPR,
+      envValue: SECRET_EXPR,
     });
   });
 
-  it('(2) no secret other than OPENAI_API_KEY_ARTICLES or GITHUB_TOKEN is referenced', () => {
+  it('(2) the LangSmith secret appears in exactly one step: sync, mapped to LANGSMITH_API_KEY', () => {
+    const body = bodyText();
+    const syncStep = stepById('sync');
+    expect({
+      stepsWithSecret: stepIdsContaining(LANGSMITH_SECRET_REF),
+      bodyOccurrences: countIn(body, LANGSMITH_SECRET_REF),
+      envValue: syncStep.env?.LANGSMITH_API_KEY,
+    }).toEqual({
+      stepsWithSecret: ['sync'],
+      bodyOccurrences: 1,
+      envValue: LANGSMITH_SECRET_EXPR,
+    });
+  });
+
+  it('(2) the sync step env sets LANGSMITH_PROJECT and LANGSMITH_TRACING_V2 to plain values', () => {
+    const env = stepById('sync').env ?? {};
+    expect({
+      LANGSMITH_PROJECT: env.LANGSMITH_PROJECT,
+      LANGSMITH_TRACING_V2: String(env.LANGSMITH_TRACING_V2),
+    }).toEqual({
+      LANGSMITH_PROJECT: 'personal-website',
+      LANGSMITH_TRACING_V2: 'true',
+    });
+  });
+
+  it('(2) no secret other than OPENAI_API_KEY, LANGSMITH_API_KEY or GITHUB_TOKEN is referenced', () => {
     const body = bodyText();
     const used = [...body.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
     const disallowed = used.filter((n) => !ALLOWED_SECRETS.includes(n));
@@ -181,7 +232,8 @@ describe('articles-sync workflow', () => {
       disallowed,
       bulkAccess: ['secrets[', 'toJSON(secrets)'].filter((p) => body.includes(p)),
       openaiRefs: used.filter((n) => n === SECRET_NAME).length,
-    }).toEqual({ disallowed: [], bulkAccess: [], openaiRefs: 1 });
+      langsmithRefs: used.filter((n) => n === LANGSMITH_SECRET_NAME).length,
+    }).toEqual({ disallowed: [], bulkAccess: [], openaiRefs: 1, langsmithRefs: 1 });
   });
 
   it('(3) gate step is skipped on practice runs and checks for an open articles/sync PR', () => {

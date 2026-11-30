@@ -16,6 +16,8 @@ export type Drafter = {
   note(a: Parsed): Promise<Note>;
   sections(a: Parsed, sections: Section[], keys: string[]): Promise<Record<string, string>>;
   theme(a: ThemeInput, themes: Theme[]): Promise<string[]>;
+  /** Optional: wraps one article's drafting (its three calls), e.g. so a trace shows one run per article. */
+  around?<T>(slug: string, run: () => Promise<T>): Promise<T>;
 };
 
 export type SyncResult = {
@@ -94,18 +96,22 @@ export async function syncArticles(input: SyncInput): Promise<SyncResult> {
   const added: Article[] = [];
   const feedFiles: Record<string, FeedPost> = {};
   for (const { post, parsed } of fresh) {
-    const note = { ...(await drafter.note(parsed)), reviewed: true };
-    const sections = splitSections(parsed.body);
-    const keys = sections.map((s) => s.key);
-    const drafted = keys.length > 0 ? await drafter.sections(parsed, sections, keys) : {};
-    const sectionNotes = mergeSectionNotes(undefined, drafted, keys);
-    if (Object.keys(sectionNotes).length > 0) note.sections = sectionNotes;
-    else delete note.sections;
+    const draftOne = async () => {
+      const note = { ...(await drafter.note(parsed)), reviewed: true };
+      const sections = splitSections(parsed.body);
+      const keys = sections.map((s) => s.key);
+      const drafted = keys.length > 0 ? await drafter.sections(parsed, sections, keys) : {};
+      const sectionNotes = mergeSectionNotes(undefined, drafted, keys);
+      if (Object.keys(sectionNotes).length > 0) note.sections = sectionNotes;
+      else delete note.sections;
 
-    const ids = await drafter.theme(
-      { slug: parsed.slug, title: parsed.title, summary: note.summary, keywords: note.keywords },
-      themes.themes
-    );
+      const ids = await drafter.theme(
+        { slug: parsed.slug, title: parsed.title, summary: note.summary, keywords: note.keywords },
+        themes.themes
+      );
+      return { note, ids };
+    };
+    const { note, ids } = await (drafter.around ? drafter.around(parsed.slug, draftOne) : draftOne());
     const known = new Set(themes.themes.map((t) => t.id));
     if (!ids.some((id) => known.has(id))) throw new Error(`No valid theme for ${parsed.slug} (got ${JSON.stringify(ids)}).`);
 

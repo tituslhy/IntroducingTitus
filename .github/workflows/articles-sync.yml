@@ -3,8 +3,10 @@
 # "New article: <title>"; merging that PR is the review. Nothing here ever commits to `main`.
 #
 # - One PR at a time: while a PR from `articles/sync` is open, a run only says "Waiting on #N".
-# - The OpenAI key is a separate project key with a small monthly cap, the secret OPENAI_API_KEY_ARTICLES
-#   (`gh secret set OPENAI_API_KEY_ARTICLES`). It is mapped to OPENAI_API_KEY on the sync step only.
+# - The OpenAI key is a separate project key with a small monthly cap, the secret OPENAI_API_KEY
+#   (`gh secret set OPENAI_API_KEY`). It is given to the sync step only.
+# - Optional LangSmith traces: the sync's OpenAI calls go to the LangSmith project personal-website, tagged
+#   articles-sync (one run per article). They are off if the LANGSMITH_API_KEY secret is unset.
 # - A used-up budget is not a failure: one `articles-budget` issue is opened (once), the run stays green, and the
 #   next successful run closes it. Any other error opens (or comments on) an `articles-sync` issue.
 # - Practice run: Actions -> "Articles sync" -> Run workflow, with `pretend_new` set to an existing article's slug
@@ -67,7 +69,10 @@ jobs:
         id: sync
         if: steps.gate.outputs.waiting != 'true'
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_ARTICLES }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          LANGSMITH_PROJECT: personal-website
+          LANGSMITH_TRACING_V2: "true"
         run: |
           args=(--summary "$RUNNER_TEMP/pr-body.md" --title "$RUNNER_TEMP/pr-title.txt" --status "$RUNNER_TEMP/sync-status")
           if [ -n "$PRETEND" ]; then args+=(--pretend-new "$PRETEND"); fi

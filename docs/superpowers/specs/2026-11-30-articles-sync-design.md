@@ -47,18 +47,20 @@ breaks, the job opens a GitHub issue rather than failing silently.
    - The rest of the review gate is unchanged.
 4. **Feed posts are kept in the repo**, as `content/feed-posts/<slug>.json`, each with its id, url, title,
    publishedAt and html. `npm run articles:build` reads them as a third source, beside the export and the joint
-   articles. On a slug clash the export wins. A full rebuild from an older zip therefore never drops a post the feed
+   articles. On a clash (the same Medium post id, even under a renamed slug) the export wins. A full rebuild from an older zip therefore never drops a post the feed
    added.
 5. **A full rebuild never drops an article silently.** If a slug in the current `content/articles.json` is missing
    from every source, the build stops and names it, unless `--allow-drop` is passed.
 6. **The key.** I add a separate OpenAI project key with a small monthly budget cap (about USD 2) as the GitHub secret
-   `OPENAI_API_KEY_ARTICLES`. The job maps it to `OPENAI_API_KEY`. The site's own key is never in GitHub.
+   `OPENAI_API_KEY`, set on the sync step only. The site's own key is never in GitHub.
+   (Renamed from `OPENAI_API_KEY_ARTICLES` on 2026-12-01 at Titus's request; it is still a separate project key with the cap.)
 7. **One PR at a time.** The job's branch is `articles/sync`. While a PR from it is open, a run does nothing:
    tomorrow's post waits until I merge or close today's.
 8. **Member-only or truncated posts** (the feed gives only a snippet) are not added. The PR or issue says to use the
    zip for them.
 9. **A practice run without a new post.** A manual run takes `pretend_new: <slug>`. It treats that existing article
    as new and opens a PR titled "[Practice] New article: …" from its own branch, which I close.
+10. **Optional LangSmith traces** (added 2026-12-01). When `LANGSMITH_API_KEY` is set (a secret) and `LANGSMITH_TRACING_V2` is "true", the sync's OpenAI calls are traced to the LangSmith project in `LANGSMITH_PROJECT` (`personal-website`, shared with Ask Titus). Each article is one root run named `articles-sync · <slug>`, tagged `articles-sync`, with metadata `{ run: "sync" | "practice" }`. Tracing is off when either is missing and never changes the exit code or the status file.
 
 ## Non-goals
 

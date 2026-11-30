@@ -15,11 +15,15 @@ import { join } from "node:path";
 import { assignThemes, draftNote, draftSectionNotes } from "./articles/draft";
 import { FEED_URL } from "./articles/feed";
 import { runSyncCli } from "./articles/sync-cli";
+import { startTracing, type Tracing } from "./articles/tracing";
 
 const USER_AGENT = "IntroducingTitus articles sync (+https://introducing-titus.vercel.app)";
 
+const argv = process.argv.slice(2);
+let tracing: Tracing | undefined;
+
 runSyncCli({
-  argv: process.argv.slice(2),
+  argv,
   contentDir: join(process.cwd(), "content"),
   fetchFeedXml: async () => {
     const response = await fetch(FEED_URL, { headers: { "User-Agent": USER_AGENT } });
@@ -27,19 +31,26 @@ runSyncCli({
   },
   makeDrafter: () => {
     if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is needed to draft the notes for a new post.");
-    const openai = new OpenAI();
+    // LangSmith traces, only when LANGSMITH_TRACING_V2 and LANGSMITH_API_KEY are set; otherwise the plain client.
+    tracing = startTracing(new OpenAI(), { practice: argv.includes("--pretend-new"), log: (message) => console.warn(message) });
+    const openai = tracing.openai;
     return {
       note: (a) => draftNote(openai, a),
       sections: (a, sections, keys) => draftSectionNotes(openai, a, sections, keys),
       theme: (a, themes) => assignThemes(openai, a, themes),
+      around: tracing.around,
     };
   },
   log: (message) => console.log(message),
   error: (message) => console.error(`✗ ${message}`),
 }).then(
-  (code) => process.exit(code),
-  (err) => {
+  async (code) => {
+    await tracing?.flush(); // bounded, and never throws or changes the exit code
+    process.exit(code);
+  },
+  async (err) => {
     console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+    await tracing?.flush();
     process.exit(1);
   }
 );

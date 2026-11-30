@@ -24,7 +24,7 @@
 - **Review flags.**
   - The sync writes `reviewed: true` only for the articles it adds: their note and their entry in the themes file's `reviewed` map.
   - It never touches `themesReviewed` or any other article.
-- **The secret** is named `OPENAI_API_KEY_ARTICLES`. In the workflow it is mapped to the env `OPENAI_API_KEY`, and only on the sync step.
+- **The secret** is named `OPENAI_API_KEY` (a separate, capped OpenAI project key; renamed from `OPENAI_API_KEY_ARTICLES` on 2026-12-01). In the workflow it is mapped to the env `OPENAI_API_KEY`, and only on the sync step.
 - **Nothing is committed to `main` by the workflow.**
   - Sync branch: `articles/sync`.
   - Practice-run branch: `articles/practice-<run id>`.
@@ -215,7 +215,7 @@ Steps:
 - [ ] Steps:
   1. Checkout, `setup-node@v4` (node 24, npm cache), `npm ci --ignore-scripts`, as `link-check.yml` does.
   2. **Real runs only (no `pretend_new`):** if `gh pr list --head articles/sync --state open` finds a PR, print "Waiting on #N" and end the job successfully.
-  3. Sync with `env: OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_ARTICLES }}` and `PRETEND: ${{ inputs.pretend_new }}`. Run `npm run articles:sync -- --summary "$RUNNER_TEMP/pr-body.md"`, adding `--pretend-new "$PRETEND"` only when it is set.
+  3. Sync with `env: OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}` and `PRETEND: ${{ inputs.pretend_new }}`. Run `npm run articles:sync -- --summary "$RUNNER_TEMP/pr-body.md"`, adding `--pretend-new "$PRETEND"` only when it is set.
   4. If the summary exists, run `npm test` and `npm run build`. Record whether both passed; do not stop the job on failure.
   5. Commit as `github-actions[bot]` (`41898783+github-actions[bot]@users.noreply.github.com`) to `articles/sync`, or `articles/practice-${{ github.run_id }}` on a practice run. Push.
   6. Run `gh label create new-article --force`, then `gh pr create --base main --label new-article --body-file "$RUNNER_TEMP/pr-body.md"`:
@@ -290,7 +290,7 @@ The one hand-kept number is `BLOCKCHAIN_ARTICLE_COUNT = 8` (`lib/content.ts:58`)
 - [ ] Commit: `docs(articles): the feed sync`.
 - [ ] Push. Ask Titus to open the PR (`gh pr create --base main --head feat/articles-sync`). Write the body to the scratchpad, in plain English, ending with Titus's after-merge steps:
   1. Create an OpenAI project with a USD 2 monthly budget and a key in it.
-  2. `gh secret set OPENAI_API_KEY_ARTICLES`
+  2. `gh secret set OPENAI_API_KEY`
   3. Actions → "Articles sync" → Run workflow, with `pretend_new` = `your-ai-agent-needs-a-bouncer-f115d5ddac55`.
   4. Check the "[Practice]" PR, then close it and delete its branch.
 - [ ] Message me for review. Don't merge.

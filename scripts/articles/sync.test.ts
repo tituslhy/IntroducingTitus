@@ -283,6 +283,79 @@ describe("prSummary", () => {
   });
 });
 
+describe("syncArticles: around hook", () => {
+  /** A drafter whose calls and around wrapper are recorded in order. */
+  function recordingDrafter(events: string[], opts: { failNote?: Error } = {}) {
+    const aroundImpl = async <T,>(_slug: string, run: () => Promise<T>): Promise<T> => {
+      events.push("around-start");
+      try {
+        return await run();
+      } finally {
+        events.push("around-end");
+      }
+    };
+    // jest.fn drops the generic signature, so keep the Drafter type on the mock.
+    const around = jest.fn(aroundImpl) as unknown as NonNullable<Drafter["around"]> & jest.Mock;
+    const drafter = {
+      note: jest.fn(async (_a: Parsed): Promise<Note> => {
+        events.push("note");
+        if (opts.failNote) throw opts.failNote;
+        return { summary: "A fake summary.", keywords: ["a", "b"], reviewed: false };
+      }),
+      sections: jest.fn(async (_a: Parsed, _sections: Section[], keys: string[]): Promise<Record<string, string>> => {
+        events.push("sections");
+        return Object.fromEntries(keys.slice(0, 1).map((key) => [key, "A fake section note."]));
+      }),
+      theme: jest.fn(async (_a: ThemeInput, _themes: Theme[]): Promise<string[]> => {
+        events.push("theme");
+        return ["blockchain"];
+      }),
+      around,
+    };
+    return { drafter, around };
+  }
+
+  it("wraps the note, sections and theme calls for the one new article, in order", async () => {
+    const { corpus, notes, themes } = withoutBouncer();
+    const events: string[] = [];
+    const { drafter } = recordingDrafter(events);
+
+    await syncArticles({ feed: FEED, corpus, notes, themes, drafter });
+
+    expect(events).toEqual(["around-start", "note", "sections", "theme", "around-end"]);
+  });
+
+  it("calls around exactly once, with the added article's slug", async () => {
+    const { corpus, notes, themes } = withoutBouncer();
+    const { drafter, around } = recordingDrafter([]);
+
+    await syncArticles({ feed: FEED, corpus, notes, themes, drafter });
+
+    expect(around).toHaveBeenCalledTimes(1);
+    expect(around.mock.calls[0][0]).toBe(BOUNCER);
+  });
+
+  it("rejects with the original error when note rejects inside around", async () => {
+    const { corpus, notes, themes } = withoutBouncer();
+    const err = new Error("note failed");
+    const events: string[] = [];
+    const { drafter, around } = recordingDrafter(events, { failNote: err });
+
+    await expect(syncArticles({ feed: FEED, corpus, notes, themes, drafter })).rejects.toBe(err);
+    expect(around).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["around-start", "note", "around-end"]);
+  });
+
+  it("never calls around when nothing is new", async () => {
+    const { drafter, around } = recordingDrafter([]);
+
+    const result = await syncArticles({ feed: FEED, corpus: CORPUS, notes: NOTES, themes: THEMES, drafter });
+
+    expect(result.added).toEqual([]);
+    expect(around).not.toHaveBeenCalled();
+  });
+});
+
 describe("isBudgetError", () => {
   it.each<[string, unknown, boolean]>([
     ["a 429 with code insufficient_quota", Object.assign(new Error("429"), { status: 429, code: "insufficient_quota" }), true],
