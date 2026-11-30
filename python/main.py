@@ -3,10 +3,13 @@ from dotenv import dotenv_values
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-# Which server, and its key. Defaults to the local dev server and the first key in .env.local
-# (run from the repo root). To call another server set MCP_URL and MCP_KEY (the bare hex, no "name=").
-URL = os.environ.get("MCP_URL", "http://localhost:3000/api/mcp")
-KEY = os.environ.get("MCP_KEY") or dotenv_values(".env.local")["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
+# Which server, and its key. Run from the repo root so .env.local is found. For each setting an
+# environment variable wins, then .env.local, then the default:
+#   MCP_URL  ->  MCP_URL in .env.local  ->  the local dev server
+#   MCP_KEY  ->  the first key of MCP_API_KEYS in .env.local ("name=key,...": the bare key, no name)
+env = dotenv_values(".env.local")
+URL = os.environ.get("MCP_URL") or env.get("MCP_URL") or "http://localhost:3000/api/mcp"
+KEY = os.environ.get("MCP_KEY") or env["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
 
 transport = StreamableHttpTransport(URL, auth=KEY)  # FastMCP adds "Bearer " itself
 
