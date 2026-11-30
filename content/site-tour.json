@@ -41,7 +41,7 @@
       ]
     },
     {
-      "say": "My writing is a newspaper of articles by year and theme, and you can ask me about any of them. Here are two examples you’ll also find in Ask Titus after the tour.",
+      "say": "My writing is a newspaper of articles by year and theme, and you can ask me about any of them. Here are two examples you’ll also find in Ask Titus after the tour. The paper can also be plugged into your own agent over MCP.",
       "targets": [
         "writing"
       ],
@@ -57,7 +57,7 @@
       ]
     },
     {
-      "say": "Want to learn more about me, the copilot? Click here. The colophon shows how I’m built and tested.",
+      "say": "Want to learn more about me, the copilot? Click here. The colophon shows how I’m built and tested, and how to plug my writing into your agent with my MCP server.",
       "targets": [
         "colophon-page"
       ]
