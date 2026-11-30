@@ -1,15 +1,14 @@
 import asyncio, json, os
-from dotenv import load_dotenv, find_dotenv
+from dotenv import dotenv_values
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from dotenv import dotenv_values
+# Which server, and its key. Defaults to the local dev server and the first key in .env.local
+# (run from the repo root). To call another server set MCP_URL and MCP_KEY (the bare hex, no "name=").
+URL = os.environ.get("MCP_URL", "http://localhost:3000/api/mcp")
+KEY = os.environ.get("MCP_KEY") or dotenv_values(".env.local")["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
 
-KEY = dotenv_values(".env.local")["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
-URL = "https://introducing-titus.vercel.app/api/mcp"   # or http://localhost:3000/api/mcp
-
-
-transport = StreamableHttpTransport(URL, auth=KEY)     # FastMCP adds "Bearer " itself
+transport = StreamableHttpTransport(URL, auth=KEY)  # FastMCP adds "Bearer " itself
 
 async def main():
     async with Client(transport) as client:
