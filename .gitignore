@@ -1,3 +1,5 @@
+**.venv/
+
 design_handoff_personal_site/*
 !design_handoff_personal_site/README.md
 
@@ -68,3 +70,4 @@ handoffs/
 
 # ONNX Runtime wasm files for the voice engine, copied by scripts/copy-ort.mjs
 /public/voice/ort/
+**/__pycache__/
