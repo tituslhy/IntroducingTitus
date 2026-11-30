@@ -194,7 +194,7 @@ function Small({ x, y, children, anchor = 'start' }: { x: number; y: number; chi
  * A hairline amber frame around a region: the agent loop (GPT ⇄ tools), or the MCP server (dashed: a second way in).
  * With a key and a replay `state`, the frame dims with its contents.
  */
-function LoopFrame({ x, y, w, h, label = 'AGENT LOOP', note = '≤4 rounds', dashed = false, labelRight = false, k }: { x: number; y: number; w: number; h: number; label?: string; note?: string; dashed?: boolean; /** The label at the right end instead (and no note), to keep the left clear for an arrow. */ labelRight?: boolean; k?: DiagramKey }) {
+function LoopFrame({ x, y, w, h, label = 'AGENT LOOP', note = '≤4 rounds', dashed = false, labelRight = false, k }: Readonly<{ x: number; y: number; w: number; h: number; label?: string; note?: string; dashed?: boolean; /** The label at the right end instead (and no note), to keep the left clear for an arrow. */ labelRight?: boolean; k?: DiagramKey }>) {
   const st = useContext(StateCtx)(k as DiagramKey)
   return (
     <g opacity={k && st === 'idle' ? 0.45 : 1} data-frame={label}>

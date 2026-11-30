@@ -51,6 +51,27 @@ export function encodeCursor(entries: CursorEntry[]): string | undefined {
   return Buffer.from(JSON.stringify({ v: VERSION, t: topics, r: rows }), "utf8").toString("base64url");
 }
 
+const isNumberIn = (x: unknown, min: number, max: number): x is number =>
+  typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
+
+/** The topic list, or null unless it is 1 to MAX_TOPICS non-blank strings of at most MAX_TOPIC_CHARS. */
+function readTopics(t: unknown): string[] | null {
+  if (!Array.isArray(t) || t.length < 1 || t.length > MAX_TOPICS) return null;
+  if (!t.every((x) => typeof x === "string" && x.trim().length > 0 && x.length <= MAX_TOPIC_CHARS)) return null;
+  return t as string[];
+}
+
+/** One `[id, topicIndex, relevance, score]` row, or null when it is malformed in any way. */
+function readRow(row: unknown, topics: string[]): { id: string; topic: string; relevance: number; score: number | null } | null {
+  if (!Array.isArray(row) || row.length !== 4) return null;
+  const [id, index, relevance, score] = row as unknown[];
+  if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_CHARS) return null;
+  if (!isNumberIn(index, 0, topics.length - 1) || !Number.isInteger(index)) return null;
+  if (!isNumberIn(relevance, 0, 1)) return null;
+  if (score !== null && !isNumberIn(score, 0, MAX_SCORE)) return null;
+  return { id, topic: topics[index], relevance, score };
+}
+
 /**
  * The entries a cursor holds, in order, or null when it is malformed in any way (not base64url, not JSON,
  * wrong version or shape, too many rows or topics, an index out of range, a number out of range).
@@ -68,23 +89,14 @@ export function decodeCursor(cursor: string, isArticle: (id: string) => boolean)
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
   const { v, t, r } = parsed as { v?: unknown; t?: unknown; r?: unknown };
-  if (v !== VERSION) return null;
+  const topics = readTopics(t);
+  if (v !== VERSION || !topics || !Array.isArray(r) || r.length > MAX_CURSOR_ENTRIES) return null;
 
-  if (!Array.isArray(t) || t.length < 1 || t.length > MAX_TOPICS) return null;
-  if (!t.every((x) => typeof x === "string" && x.trim().length > 0 && x.length <= MAX_TOPIC_CHARS)) return null;
-  const topics = t as string[];
-
-  if (!Array.isArray(r) || r.length > MAX_CURSOR_ENTRIES) return null;
   const entries: CursorEntry[] = [];
-  for (const row of r) {
-    if (!Array.isArray(row) || row.length !== 4) return null;
-    const [id, index, relevance, score] = row as unknown[];
-    if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_CHARS) return null;
-    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= topics.length) return null;
-    if (typeof relevance !== "number" || !Number.isFinite(relevance) || relevance < 0 || relevance > 1) return null;
-    if (score !== null && (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > MAX_SCORE)) return null;
-    if (!isArticle(id)) continue;
-    entries.push({ id, topic: topics[index], relevance, score });
+  for (const raw of r) {
+    const row = readRow(raw, topics);
+    if (!row) return null;
+    if (isArticle(row.id)) entries.push(row);
   }
   return entries;
 }

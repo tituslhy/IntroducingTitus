@@ -102,7 +102,7 @@ describe("GET /llms.txt articles", () => {
     expect(items).toHaveLength(memberships);
     for (const article of ARTICLES) {
       const matches = items.filter((l) => l.endsWith(`(${article.url})`));
-      expect(matches.length).toBe((themes.assignments[article.slug] ?? []).length);
+      expect(matches).toHaveLength((themes.assignments[article.slug] ?? []).length);
       for (const m of matches) {
         expect(m).toBe(`- [${article.title.replace(/[[\]]/g, "\\$&")}](${article.url})`);
       }

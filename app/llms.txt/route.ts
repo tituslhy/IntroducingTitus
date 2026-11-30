@@ -28,7 +28,7 @@ function render(): string {
   for (const theme of themes.themes) {
     const members = ARTICLES.filter((a) => themes.assignments[a.slug]?.includes(theme.id)).sort(newestFirst);
     if (members.length === 0) continue;
-    lines.push("", `### ${theme.name}`, ...members.map((a) => `- [${a.title.replace(/[[\]]/g, "\\$&")}](${a.url})`));
+    lines.push("", `### ${theme.name}`, ...members.map((a) => `- [${a.title.replace(/[[\]]/g, String.raw`\$&`)}](${a.url})`));
   }
   lines.push(
     "",

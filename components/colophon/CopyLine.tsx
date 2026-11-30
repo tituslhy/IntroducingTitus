@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
  * A line of text to copy (a URL, a command, a JSON snippet) with its copy button. The text wraps anywhere,
  * so a long URL or snippet never scrolls sideways on a phone.
  */
-export default function CopyLine({ text, label }: { text: string; label: string }) {
+export default function CopyLine({ text, label }: Readonly<{ text: string; label: string }>) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mounted = useRef(true)

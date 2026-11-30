@@ -196,7 +196,9 @@ export function nextWritingPage(cursor: string, deps: { catalog?: readonly Artic
 
 /** Caps what a caller may send as an id or URL; a real one is under 200 characters. */
 const MAX_ID_INPUT = 500;
-const SUFFIX = /\s*\(\d+\)$/;
+/** A repeated heading's " (2)" suffix. Anchored on the parenthesis, with no leading whitespace in the pattern: no backtracking. */
+const SUFFIX = /\(\d+\)$/;
+const withoutSuffix = (s: string) => s.replace(SUFFIX, "").trimEnd();
 const fold = (s: string) => normalizeHeading(s).toLowerCase();
 
 export type ReadResult = {
@@ -244,7 +246,7 @@ export function readArticle(idOrUrl: string, section?: string, catalog: readonly
     parts.find((s) => s.key === section) ??
     parts.find((s) => fold(s.key) === wanted) ??
     // Only for a name without its own "(n)": asking for "Setup (3)" must not quietly return the first "Setup".
-    (SUFFIX.test(wanted) ? undefined : parts.find((s) => fold(s.key.replace(SUFFIX, "")) === wanted));
+    (SUFFIX.test(wanted) ? undefined : parts.find((s) => fold(withoutSuffix(s.key)) === wanted));
   if (!hit) {
     const keys = sections.slice(0, 20).map((s) => s.key);
     return { error: `That article has no section with that name. Pass one of these keys: ${keys.join(" | ")}` };

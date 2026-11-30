@@ -162,7 +162,7 @@ function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
       inputSchema: readInput,
       annotations: readOnly,
     },
-    async ({ id, section }) => {
+    ({ id, section }) => {
       const started = Date.now();
       const payload = readArticle(id, section);
       log({ tool: "read_article", ms: Date.now() - started, results: countOf(payload) });
@@ -181,7 +181,7 @@ function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
       inputSchema: browseInput,
       annotations: readOnly,
     },
-    async () => {
+    () => {
       const started = Date.now();
       const payload = browseWriting();
       log({ tool: "browse_writing", ms: Date.now() - started, results: payload.themes.reduce((n, t) => n + t.articles.length, 0) });

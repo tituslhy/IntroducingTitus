@@ -22,7 +22,12 @@ import {
   searchWritingPage,
   type SearchDeps,
 } from "./mcp-writing";
-import type { FoundArticle, SearchFallback, SearchOptions, SearchTrace } from "./writing-search";
+import type {
+  FoundArticle,
+  SearchFallback,
+  SearchOptions,
+  SearchTrace,
+} from "./writing-search";
 import { renderWritingTree, type Themes } from "./writing-tree";
 
 // Written from the spec in the module header and doc comments, not from its internals.
@@ -32,20 +37,28 @@ import { renderWritingTree, type Themes } from "./writing-tree";
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const medium = (slug: string, id: string) => `https://medium.com/@tituslhy/${slug}-${id}`;
+const medium = (slug: string, id: string) =>
+  `https://medium.com/@tituslhy/${slug}-${id}`;
 
-function makeArticle(over: Pick<Article, "slug" | "title" | "url" | "publishedAt" | "body"> & Partial<Article>): Article {
+function makeArticle(
+  over: Pick<Article, "slug" | "title" | "url" | "publishedAt" | "body"> &
+    Partial<Article>,
+): Article {
   return {
     summary: `Summary of ${over.title}.`,
     keywords: ["alpha", "beta", "gamma"],
-    outline: over.body.split("\n").filter((l) => l.startsWith("## ")).map((l) => l.slice(3)),
+    outline: over.body
+      .split("\n")
+      .filter((l) => l.startsWith("## "))
+      .map((l) => l.slice(3)),
     intro: over.body.slice(0, 200),
     words: over.body.split(/\s+/).length,
     ...over,
   };
 }
 
-const POST_BODY = (n: number) => `Opening for post ${n}.\n\n## Background\nBackground text.\n\n## Details\nDetail text.`;
+const POST_BODY = (n: number) =>
+  `Opening for post ${n}.\n\n## Background\nBackground text.\n\n## Details\nDetail text.`;
 
 // Search-side articles: post 1..6 have Medium post ids; "draft-notes" has none (slug fallback id).
 const post = (n: number, over: Partial<Article> = {}) =>
@@ -60,7 +73,10 @@ const post = (n: number, over: Partial<Article> = {}) =>
 
 const POST = {
   1: post(1),
-  2: post(2, { coAuthors: ["Jane Doe"], sectionNotes: { Details: "What the details cover." } }),
+  2: post(2, {
+    coAuthors: ["Jane Doe"],
+    sectionNotes: { Details: "What the details cover." },
+  }),
   3: post(3),
   4: post(4),
   5: post(5),
@@ -101,7 +117,18 @@ const MANY_SECTIONS = makeArticle({
   body: `Intro line.\n\n${Array.from({ length: 25 }, (_, i) => `## Topic ${pad2(i + 1)}\nText ${i + 1}.`).join("\n\n")}`,
 });
 
-const CATALOG: Article[] = [POST[1], POST[2], POST[3], POST[4], POST[5], POST[6], DRAFT_NOTES, GUIDE, SUFFIXED, MANY_SECTIONS];
+const CATALOG: Article[] = [
+  POST[1],
+  POST[2],
+  POST[3],
+  POST[4],
+  POST[5],
+  POST[6],
+  DRAFT_NOTES,
+  GUIDE,
+  SUFFIXED,
+  MANY_SECTIONS,
+];
 
 // Never in CATALOG: a search hit whose article is gone from the corpus.
 const GHOST = makeArticle({
@@ -116,7 +143,11 @@ const ALPHA = "alpha topic";
 const BETA = "beta topic";
 
 /** A FoundArticle as Jev's search would return it, built from a catalog entry. */
-function foundOf(a: Article, relevance: number, score: number | null = 2): FoundArticle {
+function foundOf(
+  a: Article,
+  relevance: number,
+  score: number | null = 2,
+): FoundArticle {
   return {
     slug: a.slug,
     title: a.title,
@@ -151,7 +182,10 @@ function traceWith(fallback: SearchFallback): SearchTrace {
 type SearchStub = jest.Mock<Promise<FoundArticle[]>, [string, SearchOptions?]>;
 
 /** Injected search: returns the given hits per topic and reports a trace for each call. */
-function stubSearch(byTopic: Record<string, FoundArticle[]>, fallbacks: Record<string, SearchFallback> = {}): SearchStub {
+function stubSearch(
+  byTopic: Record<string, FoundArticle[]>,
+  fallbacks: Record<string, SearchFallback> = {},
+): SearchStub {
   return jest.fn(async (topic: string, options?: SearchOptions) => {
     options?.onTrace?.(traceWith(fallbacks[topic] ?? "none"));
     return byTopic[topic] ?? [];
@@ -159,13 +193,23 @@ function stubSearch(byTopic: Record<string, FoundArticle[]>, fallbacks: Record<s
 }
 
 /** base64url of a JSON value, the way a cursor is meant to look on the wire. */
-const encodeJson = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+const encodeJson = (value: unknown) =>
+  Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
 
 // Seven merged results: alpha finds post1..post4, beta finds post5, post6, draft-notes.
 // Round-robin order: post1, post5, post2, post6, post3, draft-notes, post4.
 const SEVEN_BY_TOPIC = {
-  [ALPHA]: [foundOf(POST[1], 0.923456, 2.5), foundOf(POST[2], 0.8, 2), foundOf(POST[3], 0.7, null), foundOf(POST[4], 0.6, 0)],
-  [BETA]: [foundOf(POST[5], 0.95, 3), foundOf(POST[6], 0.123456, 2.34567), foundOf(DRAFT_NOTES, 0.55, 1)],
+  [ALPHA]: [
+    foundOf(POST[1], 0.923456, 2.5),
+    foundOf(POST[2], 0.8, 2),
+    foundOf(POST[3], 0.7, null),
+    foundOf(POST[4], 0.6, 0),
+  ],
+  [BETA]: [
+    foundOf(POST[5], 0.95, 3),
+    foundOf(POST[6], 0.123456, 2.34567),
+    foundOf(DRAFT_NOTES, 0.55, 1),
+  ],
 };
 const ID = {
   p1: "000000000001",
@@ -187,11 +231,16 @@ describe("parseTopics", () => {
   });
 
   it("drops blank topics", () => {
-    expect(parseTopics(["alpha", "   ", "", "beta"])).toEqual(["alpha", "beta"]);
+    expect(parseTopics(["alpha", "   ", "", "beta"])).toEqual([
+      "alpha",
+      "beta",
+    ]);
   });
 
   it("dedupes case-insensitively, keeping the first spelling", () => {
-    expect(parseTopics(["Agent Memory", "agent memory", "AGENT MEMORY", "RAG"])).toEqual(["Agent Memory", "RAG"]);
+    expect(
+      parseTopics(["Agent Memory", "agent memory", "AGENT MEMORY", "RAG"]),
+    ).toEqual(["Agent Memory", "RAG"]);
   });
 
   it("caps each topic at 300 characters, after trimming", () => {
@@ -249,7 +298,11 @@ describe("searchWritingPage and nextWritingPage paging", () => {
       const second = nextWritingPage(first.cursor!, { catalog: CATALOG });
       expect(second).not.toHaveProperty("error");
       if ("error" in second) throw new Error("unexpected error");
-      expect(second.articles.map((c) => c.id)).toEqual([ID.p6, ID.p3, ID.draft]);
+      expect(second.articles.map((c) => c.id)).toEqual([
+        ID.p6,
+        ID.p3,
+        ID.draft,
+      ]);
       expect(second.remaining).toBe(1);
       expect(typeof second.cursor).toBe("string");
 
@@ -268,7 +321,10 @@ describe("searchWritingPage and nextWritingPage paging", () => {
 
   it("keeps relevance (rounded to 3 dp), score and topic on pages after the first", async () => {
     const stub = stubSearch(SEVEN_BY_TOPIC);
-    const first = await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG });
+    const first = await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in first) throw new Error("unexpected error");
     const second = nextWritingPage(first.cursor!, { catalog: CATALOG });
     if ("error" in second) throw new Error("unexpected error");
@@ -289,7 +345,12 @@ describe("searchWritingPage and nextWritingPage paging", () => {
 
     const third = nextWritingPage(second.cursor!, { catalog: CATALOG });
     if ("error" in third) throw new Error("unexpected error");
-    expect(third.articles[0]).toMatchObject({ id: ID.p4, relevance: 0.6, score: 0, topic: ALPHA });
+    expect(third.articles[0]).toMatchObject({
+      id: ID.p4,
+      relevance: 0.6,
+      score: 0,
+      topic: ALPHA,
+    });
   });
 
   it("lists an article found by two topics once, under the first topic that found it", async () => {
@@ -297,7 +358,10 @@ describe("searchWritingPage and nextWritingPage paging", () => {
       [ALPHA]: [foundOf(POST[1], 0.9, 3)],
       [BETA]: [foundOf(POST[1], 0.8, 2), foundOf(POST[5], 0.7, 1)],
     });
-    const page = await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
     expect(page.articles.map((c) => c.id)).toEqual([ID.p1, ID.p5]);
     expect(page.articles[0].topic).toBe(ALPHA);
@@ -310,7 +374,10 @@ describe("searchWritingPage and nextWritingPage paging", () => {
       [ALPHA]: [foundOf(GHOST, 0.9, 3), foundOf(POST[1], 0.8, 2)],
       [BETA]: [foundOf(POST[5], 0.7, 1)],
     });
-    const page = await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
     expect(page.articles.map((c) => c.id)).toEqual([ID.p5, ID.p1]);
     expect(page.remaining).toBe(0);
@@ -319,21 +386,40 @@ describe("searchWritingPage and nextWritingPage paging", () => {
 
   it("forwards the signal and the catalog to each topic's search, and calls onTrace for each trace", async () => {
     const controller = new AbortController();
-    const stub = stubSearch({ [ALPHA]: [foundOf(POST[1], 0.9, 3)], [BETA]: [foundOf(POST[5], 0.7, 1)] });
+    const stub = stubSearch({
+      [ALPHA]: [foundOf(POST[1], 0.9, 3)],
+      [BETA]: [foundOf(POST[5], 0.7, 1)],
+    });
     const onTrace = jest.fn();
-    await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG, signal: controller.signal, onTrace });
+    await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+      signal: controller.signal,
+      onTrace,
+    });
 
-    expect(stub).toHaveBeenCalledWith(ALPHA, expect.objectContaining({ signal: controller.signal, catalog: CATALOG }));
-    expect(stub).toHaveBeenCalledWith(BETA, expect.objectContaining({ signal: controller.signal, catalog: CATALOG }));
+    expect(stub).toHaveBeenCalledWith(
+      ALPHA,
+      expect.objectContaining({ signal: controller.signal, catalog: CATALOG }),
+    );
+    expect(stub).toHaveBeenCalledWith(
+      BETA,
+      expect.objectContaining({ signal: controller.signal, catalog: CATALOG }),
+    );
     expect(onTrace).toHaveBeenCalledTimes(2);
-    expect(onTrace).toHaveBeenCalledWith(expect.objectContaining({ fallback: "none" }));
+    expect(onTrace).toHaveBeenCalledWith(
+      expect.objectContaining({ fallback: "none" }),
+    );
   });
 });
 
 describe("searchWritingPage cards", () => {
   it("carries id, title, url, published, summary, keywords, outline, sections, topic, relevance and score, and no body", async () => {
     const stub = stubSearch({ [ALPHA]: [foundOf(POST[1], 0.9234, 2.5)] });
-    const page = await searchWritingPage([ALPHA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
     const [card] = page.articles;
     const a = POST[1];
@@ -358,54 +444,85 @@ describe("searchWritingPage cards", () => {
 
   it("gives sections whose keys equal splitSections(body) keys", async () => {
     const stub = stubSearch({ [ALPHA]: [foundOf(POST[1], 0.9, 2)] });
-    const page = await searchWritingPage([ALPHA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
-    expect(page.articles[0].sections.map((s) => s.key)).toEqual(splitSections(POST[1].body).map((s) => s.key));
-    expect(page.articles[0].sections.map((s) => s.key)).toEqual(["(intro)", "Background", "Details"]);
+    expect(page.articles[0].sections.map((s) => s.key)).toEqual(
+      splitSections(POST[1].body).map((s) => s.key),
+    );
+    expect(page.articles[0].sections.map((s) => s.key)).toEqual([
+      "(intro)",
+      "Background",
+      "Details",
+    ]);
   });
 
   it("includes coAuthors and sectionNotes only when the article has them", async () => {
     const stub = stubSearch({ [ALPHA]: [foundOf(POST[2], 0.9, 2)] });
-    const page = await searchWritingPage([ALPHA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
     expect(page.articles[0].coAuthors).toEqual(["Jane Doe"]);
-    expect(page.articles[0].sectionNotes).toEqual({ Details: "What the details cover." });
+    expect(page.articles[0].sectionNotes).toEqual({
+      Details: "What the details cover.",
+    });
   });
 
   it("uses the slug as the id for an article without a Medium post id", async () => {
     const stub = stubSearch({ [ALPHA]: [foundOf(DRAFT_NOTES, 0.9, 2)] });
-    const page = await searchWritingPage([ALPHA], { search: stub, catalog: CATALOG });
+    const page = await searchWritingPage([ALPHA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     if ("error" in page) throw new Error("unexpected error");
     expect(page.articles[0].id).toBe("draft-notes");
-    expect(page.articles[0].url).toBe("https://medium.com/@tituslhy/draft-notes");
+    expect(page.articles[0].url).toBe(
+      "https://medium.com/@tituslhy/draft-notes",
+    );
   });
 });
 
 describe("searchWritingPage outage versus empty", () => {
   it("is SEARCH_UNAVAILABLE when a topic's stage 1 failed and nothing was merged", async () => {
     const stub = stubSearch({}, { [ALPHA]: "stage1_failed" });
-    await expect(searchWritingPage([ALPHA], { search: stub, catalog: CATALOG })).resolves.toStrictEqual({ error: SEARCH_UNAVAILABLE });
+    await expect(
+      searchWritingPage([ALPHA], { search: stub, catalog: CATALOG }),
+    ).resolves.toStrictEqual({ error: SEARCH_UNAVAILABLE });
   });
 
   it("is SEARCH_UNAVAILABLE when one topic failed and the other found nothing (ANY, not all)", async () => {
     const stub = stubSearch({}, { [ALPHA]: "stage1_failed", [BETA]: "none" });
-    await expect(searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG })).resolves.toStrictEqual({
+    await expect(
+      searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG }),
+    ).resolves.toStrictEqual({
       error: SEARCH_UNAVAILABLE,
     });
   });
 
   it("is SEARCH_UNAVAILABLE when the search throws", async () => {
-    const stub = jest.fn<Promise<FoundArticle[]>, Parameters<SearchStub>>(() => Promise.reject(new Error("jev down")));
-    await expect(searchWritingPage([ALPHA], { search: stub, catalog: CATALOG })).resolves.toStrictEqual({ error: SEARCH_UNAVAILABLE });
+    const stub = jest.fn<Promise<FoundArticle[]>, Parameters<SearchStub>>(() =>
+      Promise.reject(new Error("jev down")),
+    );
+    await expect(
+      searchWritingPage([ALPHA], { search: stub, catalog: CATALOG }),
+    ).resolves.toStrictEqual({ error: SEARCH_UNAVAILABLE });
   });
 
   it("is SEARCH_UNAVAILABLE when one topic throws and the other found nothing", async () => {
-    const stub: SearchStub = jest.fn(async (topic: string, options?: SearchOptions) => {
-      if (topic === ALPHA) throw new Error("jev down");
-      options?.onTrace?.(traceWith("none"));
-      return [];
-    });
-    await expect(searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG })).resolves.toStrictEqual({
+    const stub: SearchStub = jest.fn(
+      async (topic: string, options?: SearchOptions) => {
+        if (topic === ALPHA) throw new Error("jev down");
+        options?.onTrace?.(traceWith("none"));
+        return [];
+      },
+    );
+    await expect(
+      searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG }),
+    ).resolves.toStrictEqual({
       error: SEARCH_UNAVAILABLE,
     });
   });
@@ -414,14 +531,27 @@ describe("searchWritingPage outage versus empty", () => {
     "is exactly { articles: [], remaining: 0, note: NOTHING_FOUND } for fallback %s with no results",
     async (fallback) => {
       const stub = stubSearch({}, { [ALPHA]: fallback });
-      const result = await searchWritingPage([ALPHA], { search: stub, catalog: CATALOG });
-      expect(result).toStrictEqual({ articles: [], remaining: 0, note: NOTHING_FOUND });
-    }
+      const result = await searchWritingPage([ALPHA], {
+        search: stub,
+        catalog: CATALOG,
+      });
+      expect(result).toStrictEqual({
+        articles: [],
+        remaining: 0,
+        note: NOTHING_FOUND,
+      });
+    },
   );
 
   it("returns a normal page when one topic failed but another found articles", async () => {
-    const stub = stubSearch({ [BETA]: [foundOf(POST[5], 0.9, 3)] }, { [ALPHA]: "stage1_failed" });
-    const result = await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG });
+    const stub = stubSearch(
+      { [BETA]: [foundOf(POST[5], 0.9, 3)] },
+      { [ALPHA]: "stage1_failed" },
+    );
+    const result = await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+    });
     expect(result).not.toHaveProperty("error");
     if ("error" in result) throw new Error("unexpected error");
     expect(result.articles.map((c) => c.id)).toEqual([ID.p5]);
@@ -435,31 +565,56 @@ describe("searchWritingPage when every hit is missing from the catalog", () => {
       [ALPHA]: [foundOf(GHOST, 0.9, 3)],
       [BETA]: [foundOf(GHOST, 0.8, 2)],
     });
-    const result = await searchWritingPage([ALPHA, BETA], { search: stub, catalog: CATALOG });
-    expect(result).toStrictEqual({ articles: [], remaining: 0, note: NOTHING_FOUND });
+    const result = await searchWritingPage([ALPHA, BETA], {
+      search: stub,
+      catalog: CATALOG,
+    });
+    expect(result).toStrictEqual({
+      articles: [],
+      remaining: 0,
+      note: NOTHING_FOUND,
+    });
   });
 });
 
 describe("nextWritingPage cursor handling", () => {
   it("returns BAD_CURSOR for a garbage cursor", () => {
-    expect(nextWritingPage("not a cursor!", { catalog: CATALOG })).toStrictEqual({ error: BAD_CURSOR });
-    expect(nextWritingPage("", { catalog: CATALOG })).toStrictEqual({ error: BAD_CURSOR });
-    expect(nextWritingPage("abc=def", { catalog: CATALOG })).toStrictEqual({ error: BAD_CURSOR });
+    expect(
+      nextWritingPage("not a cursor!", { catalog: CATALOG }),
+    ).toStrictEqual({ error: BAD_CURSOR });
+    expect(nextWritingPage("", { catalog: CATALOG })).toStrictEqual({
+      error: BAD_CURSOR,
+    });
+    expect(nextWritingPage("abc=def", { catalog: CATALOG })).toStrictEqual({
+      error: BAD_CURSOR,
+    });
   });
 
   it("returns BAD_CURSOR for a tampered (truncated) cursor", () => {
-    const cursor = encodeCursor([{ id: ID.p1, topic: ALPHA, relevance: 0.5, score: 1 }])!;
-    expect(nextWritingPage(cursor.slice(0, -8), { catalog: CATALOG })).toStrictEqual({ error: BAD_CURSOR });
+    const cursor = encodeCursor([
+      { id: ID.p1, topic: ALPHA, relevance: 0.5, score: 1 },
+    ])!;
+    expect(
+      nextWritingPage(cursor.slice(0, -8), { catalog: CATALOG }),
+    ).toStrictEqual({ error: BAD_CURSOR });
   });
 
   it("returns BAD_CURSOR for a wrong-version cursor", () => {
     const cursor = encodeJson({ v: 2, t: [ALPHA], r: [[ID.p1, 0, 0.5, 1]] });
-    expect(nextWritingPage(cursor, { catalog: CATALOG })).toStrictEqual({ error: BAD_CURSOR });
+    expect(nextWritingPage(cursor, { catalog: CATALOG })).toStrictEqual({
+      error: BAD_CURSOR,
+    });
   });
 
   it("returns { articles: [], remaining: 0, note: NO_MORE } when every id in the cursor is gone", () => {
-    const cursor = encodeCursor([{ id: "ffffffffffff", topic: ALPHA, relevance: 0.5, score: 1 }])!;
-    expect(nextWritingPage(cursor, { catalog: CATALOG })).toStrictEqual({ articles: [], remaining: 0, note: NO_MORE });
+    const cursor = encodeCursor([
+      { id: "ffffffffffff", topic: ALPHA, relevance: 0.5, score: 1 },
+    ])!;
+    expect(nextWritingPage(cursor, { catalog: CATALOG })).toStrictEqual({
+      articles: [],
+      remaining: 0,
+      note: NO_MORE,
+    });
   });
 
   it("caps a cursor at MAX_CURSOR_ENTRIES rows: 3 served, 27 left", () => {
@@ -482,33 +637,18 @@ describe("nextWritingPage cursor handling", () => {
 // ---------------------------------------------------------------------------
 
 describe("readArticle lookup", () => {
-  it("finds an article by its post id", () => {
-    const r = readArticle("a1b2c3d4e5f6", undefined, CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
-  });
-
-  it("finds an article by its full Medium URL", () => {
-    const r = readArticle("https://medium.com/@tituslhy/guide-a1b2c3d4e5f6", undefined, CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
-  });
-
-  it("finds an article by the publication-style URL form", () => {
-    const r = readArticle("https://medium.com/some-publication/guide-a1b2c3d4e5f6", undefined, CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
-  });
-
-  it("finds an article by its full slug (slug ending in the post id)", () => {
-    const r = readArticle("guide-a1b2c3d4e5f6", undefined, CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
-  });
-
-  it("finds an article by a bare slug", () => {
-    const r = readArticle("guide", undefined, CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
-  });
-
-  it("finds an article by an uppercase id", () => {
-    const r = readArticle("A1B2C3D4E5F6", undefined, CATALOG);
+  it.each<[string, string]>([
+    ["its post id", "a1b2c3d4e5f6"],
+    ["its full Medium URL", "https://medium.com/@tituslhy/guide-a1b2c3d4e5f6"],
+    [
+      "the publication-style URL form",
+      "https://medium.com/some-publication/guide-a1b2c3d4e5f6",
+    ],
+    ["its full slug (slug ending in the post id)", "guide-a1b2c3d4e5f6"],
+    ["a bare slug", "guide"],
+    ["an uppercase id", "A1B2C3D4E5F6"],
+  ])("finds the Guide article by %s", (_label, input) => {
+    const r = readArticle(input, undefined, CATALOG);
     expect(r).toMatchObject({ id: "a1b2c3d4e5f6", title: "Guide" });
   });
 
@@ -518,15 +658,27 @@ describe("readArticle lookup", () => {
   });
 
   it("returns UNKNOWN_ARTICLE for an unknown id", () => {
-    expect(readArticle("ffffffffffff", undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
+    expect(readArticle("ffffffffffff", undefined, CATALOG)).toStrictEqual({
+      error: UNKNOWN_ARTICLE,
+    });
   });
 
   it("returns UNKNOWN_ARTICLE for a blank, non-string or over-500-character id, without crashing", () => {
-    expect(readArticle("   ", undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
-    expect(readArticle("", undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
-    expect(readArticle(42 as unknown as string, undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
-    expect(readArticle(undefined as unknown as string, undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
-    expect(readArticle("a".repeat(501), undefined, CATALOG)).toStrictEqual({ error: UNKNOWN_ARTICLE });
+    expect(readArticle("   ", undefined, CATALOG)).toStrictEqual({
+      error: UNKNOWN_ARTICLE,
+    });
+    expect(readArticle("", undefined, CATALOG)).toStrictEqual({
+      error: UNKNOWN_ARTICLE,
+    });
+    expect(
+      readArticle(42 as unknown as string, undefined, CATALOG),
+    ).toStrictEqual({ error: UNKNOWN_ARTICLE });
+    expect(
+      readArticle(undefined as unknown as string, undefined, CATALOG),
+    ).toStrictEqual({ error: UNKNOWN_ARTICLE });
+    expect(readArticle("a".repeat(501), undefined, CATALOG)).toStrictEqual({
+      error: UNKNOWN_ARTICLE,
+    });
   });
 });
 
@@ -561,7 +713,11 @@ describe("readArticle whole article", () => {
 describe("readArticle section lookup", () => {
   it("returns a section by its exact key", () => {
     const r = readArticle("a1b2c3d4e5f6", "Setup (2)", CATALOG);
-    expect(r).toMatchObject({ id: "a1b2c3d4e5f6", heading: "Setup", body: "Second setup text." });
+    expect(r).toMatchObject({
+      id: "a1b2c3d4e5f6",
+      heading: "Setup",
+      body: "Second setup text.",
+    });
   });
 
   it("returns the first occurrence for a repeated heading's base key", () => {
@@ -571,19 +727,28 @@ describe("readArticle section lookup", () => {
 
   it("matches a section whose text differs only by a non-breaking space", () => {
     const r = readArticle("a1b2c3d4e5f6", "Getting started", CATALOG);
-    expect(r).toMatchObject({ heading: "Getting started", body: "Install the thing." });
+    expect(r).toMatchObject({
+      heading: "Getting started",
+      body: "Install the thing.",
+    });
   });
 
   it("matches a section whose text differs only by case and extra spacing", () => {
     const r = readArticle("a1b2c3d4e5f6", "  GETTING   started ", CATALOG);
-    expect(r).toMatchObject({ heading: "Getting started", body: "Install the thing." });
+    expect(r).toMatchObject({
+      heading: "Getting started",
+      body: "Install the thing.",
+    });
   });
 
   it("falls to the base tier when the only matching key carries a (2)-style suffix", () => {
     // The article has only "Getting started (2)"; the caller sends the base text.
     const r = readArticle("suffixed", "Getting started", CATALOG);
     expect(r).not.toHaveProperty("error");
-    expect(r).toMatchObject({ heading: "Getting started (2)", body: "Body of getting started." });
+    expect(r).toMatchObject({
+      heading: "Getting started (2)",
+      body: "Body of getting started.",
+    });
   });
 
   it("returns the intro for the '(intro)' key", () => {
@@ -596,8 +761,13 @@ describe("readArticle section lookup", () => {
     const r = readArticle("c1c2c3d4e5f6", probe, CATALOG);
     expect(r).toHaveProperty("error");
     const { error } = r as { error: string };
-    const keys = ["(intro)", ...Array.from({ length: 19 }, (_, i) => `Topic ${pad2(i + 1)}`)];
-    expect(error).toBe(`That article has no section with that name. Pass one of these keys: ${keys.join(" | ")}`);
+    const keys = [
+      "(intro)",
+      ...Array.from({ length: 19 }, (_, i) => `Topic ${pad2(i + 1)}`),
+    ];
+    expect(error).toBe(
+      `That article has no section with that name. Pass one of these keys: ${keys.join(" | ")}`,
+    );
     expect(error).not.toContain(probe);
     expect(error).not.toContain("Topic 20");
   });
@@ -606,7 +776,8 @@ describe("readArticle section lookup", () => {
     // GUIDE has "Setup" and "Setup (2)" only; "Setup (3)" must not quietly return the first "Setup".
     const r = readArticle("a1b2c3d4e5f6", "Setup (3)", CATALOG);
     expect(r).toStrictEqual({
-      error: "That article has no section with that name. Pass one of these keys: (intro) | Getting started | Setup | Setup (2)",
+      error:
+        "That article has no section with that name. Pass one of these keys: (intro) | Getting started | Setup | Setup (2)",
     });
   });
 
@@ -617,7 +788,10 @@ describe("readArticle section lookup", () => {
 
   it("still reaches 'Getting started (2)' from 'Getting started' when no exact or normalized key matches", () => {
     const r = readArticle("suffixed", "Getting started", CATALOG);
-    expect(r).toMatchObject({ heading: "Getting started (2)", body: "Body of getting started." });
+    expect(r).toMatchObject({
+      heading: "Getting started (2)",
+      body: "Body of getting started.",
+    });
   });
 
   it("returns an error (not the whole article) for a non-string section", () => {
@@ -649,8 +823,19 @@ describe("browseWriting with a fake catalog and themes", () => {
     reviewed: {},
     themesReviewed: true,
   };
-  const pick = (slug: string, id: string, title: string, publishedAt: string): Article =>
-    makeArticle({ slug, title, url: medium(slug, id), publishedAt, body: "Body." });
+  const pick = (
+    slug: string,
+    id: string,
+    title: string,
+    publishedAt: string,
+  ): Article =>
+    makeArticle({
+      slug,
+      title,
+      url: medium(slug, id),
+      publishedAt,
+      body: "Body.",
+    });
   // Catalog order is deliberately scrambled.
   const articles = [
     pick("oldest-w", "00000000d001", "Oldest W", "2023-06-01T10:00:00.000Z"),
@@ -670,7 +855,8 @@ describe("browseWriting with a fake catalog and themes", () => {
 
   it("orders each theme's articles newest first, ties by title", () => {
     const out = browseWriting(articles, themes);
-    const idsOf = (themeId: string) => out.themes.find((t) => t.id === themeId)!.articles.map((a) => a.title);
+    const idsOf = (themeId: string) =>
+      out.themes.find((t) => t.id === themeId)!.articles.map((a) => a.title);
     // Alpha and Beta share a date; Alpha comes first by title.
     expect(idsOf("t-two")).toEqual(["Alpha", "Beta", "Oldest W"]);
     expect(idsOf("t-one")).toEqual(["Alpha", "Zebra"]);
@@ -678,15 +864,21 @@ describe("browseWriting with a fake catalog and themes", () => {
 
   it("lists an article assigned to two themes under both", () => {
     const out = browseWriting(articles, themes);
-    const inOne = out.themes.find((t) => t.id === "t-one")!.articles.map((a) => a.title);
-    const inTwo = out.themes.find((t) => t.id === "t-two")!.articles.map((a) => a.title);
+    const inOne = out.themes
+      .find((t) => t.id === "t-one")!
+      .articles.map((a) => a.title);
+    const inTwo = out.themes
+      .find((t) => t.id === "t-two")!
+      .articles.map((a) => a.title);
     expect(inOne).toContain("Alpha");
     expect(inTwo).toContain("Alpha");
   });
 
   it("gives each article exactly { id, title, published, summary }", () => {
     const out = browseWriting(articles, themes);
-    const zebra = out.themes.find((t) => t.id === "t-one")!.articles.find((a) => a.title === "Zebra")!;
+    const zebra = out.themes
+      .find((t) => t.id === "t-one")!
+      .articles.find((a) => a.title === "Zebra")!;
     expect(zebra).toStrictEqual({
       id: mediumPostId(articles[1].url) ?? articles[1].slug,
       title: "Zebra",
@@ -711,12 +903,21 @@ describe("browseWriting over the real corpus and themes", () => {
     }
 
     const out = browseWriting();
-    expect(parsed).toEqual(out.themes.map((t) => ({ header: `### ${t.name} — ${t.description}`, ids: t.articles.map((a) => a.id) })));
+    expect(parsed).toEqual(
+      out.themes.map((t) => ({
+        header: `### ${t.name} — ${t.description}`,
+        ids: t.articles.map((a) => a.id),
+      })),
+    );
   });
 
   it("lists every corpus article under at least one theme", () => {
-    const seen = new Set(browseWriting().themes.flatMap((t) => t.articles.map((a) => a.id)));
-    const missing = ARTICLES.filter((a) => !seen.has(mediumPostId(a.url) ?? a.slug)).map((a) => a.slug);
+    const seen = new Set(
+      browseWriting().themes.flatMap((t) => t.articles.map((a) => a.id)),
+    );
+    const missing = ARTICLES.filter(
+      (a) => !seen.has(mediumPostId(a.url) ?? a.slug),
+    ).map((a) => a.slug);
     expect(missing).toEqual([]);
   });
 });
