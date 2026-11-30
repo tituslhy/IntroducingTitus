@@ -875,4 +875,14 @@ describe("ColophonPage MCP section (#mcp)", () => {
     const section = screen.getByRole("heading", { level: 2, name: /what it won[’']t do/i }).closest("section") as HTMLElement;
     expect(within(section).getByText(/^Chat or answer over MCP/)).toBeInTheDocument();
   });
+
+  it("the won’t-do MCP item says it writes no answer, that search uses Jev, and never that it calls a model", () => {
+    render(<ColophonPage />);
+
+    const section = screen.getByRole("heading", { level: 2, name: /what it won[’']t do/i }).closest("section") as HTMLElement;
+    const item = within(section).getByText(/^Chat or answer over MCP/).textContent ?? "";
+    expect(item).toMatch(/^Chat or answer over MCP/);
+    expect(item).not.toContain("calls a model");
+    expect(item).toContain("Jev");
+  });
 });

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
  */
 export default function CopyLine({ text, label }: Readonly<{ text: string; label: string }>) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mounted = useRef(true)
 
@@ -20,17 +21,24 @@ export default function CopyLine({ text, label }: Readonly<{ text: string; label
   }, [])
 
   const copy = () => {
-    navigator.clipboard
-      .writeText(text)
+    // No clipboard at all (an insecure page, say) fails the same way a refusal does.
+    const write = navigator.clipboard?.writeText ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))
+    write
       .then(() => {
         // The clipboard can answer after the button is gone: don't set state or start a timer then.
         if (!mounted.current) return
+        setFailed(false)
         setCopied(true)
         if (timer.current) clearTimeout(timer.current)
         timer.current = setTimeout(() => setCopied(false), 2000)
       })
       .catch(() => {
-        // Clipboard unavailable or refused: the text is right there to select.
+        // Clipboard unavailable or refused: say so, and point at the text, which is right there to select.
+        if (!mounted.current) return
+        setCopied(false)
+        setFailed(true)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => setFailed(false), 4000)
       })
   }
 
@@ -45,6 +53,11 @@ export default function CopyLine({ text, label }: Readonly<{ text: string; label
       >
         {copied ? 'Copied' : 'Copy'}
       </button>
+      {failed && (
+        <span role="status" className="basis-full font-mono text-[11.5px] leading-snug text-ink-soft">
+          Couldn’t copy. Select the text above and copy it by hand.
+        </span>
+      )}
     </div>
   )
 }
