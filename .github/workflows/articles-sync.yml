@@ -107,14 +107,6 @@ jobs:
             gh issue close "$n" --comment "The budget is back; the sync is running again."
           done
 
-      # A one-off failure (Medium answered 403 once) opened an articles-sync issue; a good run closes it again.
-      - name: Close the failure issue (the sync works again)
-        if: steps.status.outputs.status == 'added' || steps.status.outputs.status == 'nothing_new'
-        run: |
-          for n in $(gh issue list --label articles-sync --state open --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "The sync ran fine again: $RUN_URL"
-          done
-
       # Recorded, not fatal: a PR whose tests or build fail still opens, as a draft.
       - name: Tests and build
         id: checks
@@ -159,6 +151,16 @@ jobs:
             cp "$RUNNER_TEMP/pr-body.md" "$RUNNER_TEMP/pr-body-final.md"
           fi
           gh pr create --base main --head "$BRANCH" --title "$title" --label new-article "${flags[@]}" --body-file "$RUNNER_TEMP/pr-body-final.md"
+
+      # A one-off failure (Medium answered 403 once) opened an articles-sync issue; a good run closes it again.
+      # Last on purpose: with the default success() it runs only when every step before it passed (a skipped step
+      # doesn't block it, a draft PR still counts), so a run that fails at the push never claims it ran fine.
+      - name: Close the failure issue (the sync works again)
+        if: steps.status.outputs.status == 'added' || steps.status.outputs.status == 'nothing_new'
+        run: |
+          for n in $(gh issue list --label articles-sync --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "The sync ran fine again: $RUN_URL"
+          done
 
       - name: Report the failure
         if: failure()

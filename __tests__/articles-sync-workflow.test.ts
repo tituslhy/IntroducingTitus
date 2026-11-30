@@ -295,6 +295,37 @@ describe('articles-sync workflow', () => {
     }).toEqual({ found: true, listsOpenLabelled: true, ifMentionsAddedAndNothingNew: true, ifHasFailure: false });
   });
 
+  it('(5) the articles-sync closer runs only after the PR is opened, so a later failure keeps the issue open', () => {
+    const indexOf = (pred: (s: Step) => boolean) => allSteps().findIndex(pred);
+    const closerIdx = indexOf((s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-sync'));
+    const prIdx = indexOf((s) => runOf(s).includes('gh pr create'));
+    const pushIdx = indexOf((s) => runOf(s).includes('git push'));
+    const checksIdx = indexOf((s) => s.id === 'checks');
+    expect({
+      closerFound: closerIdx !== -1,
+      afterPrCreate: closerIdx > prIdx,
+      afterPush: closerIdx > pushIdx,
+      afterChecks: closerIdx > checksIdx,
+    }).toEqual({ closerFound: true, afterPrCreate: true, afterPush: true, afterChecks: true });
+  });
+
+  it('(5) the articles-budget closer still runs before the checks step', () => {
+    const budgetCloserIdx = allSteps().findIndex(
+      (s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-budget'),
+    );
+    const checksIdx = allSteps().findIndex((s) => s.id === 'checks');
+    expect({
+      found: budgetCloserIdx !== -1,
+      beforeChecks: budgetCloserIdx !== -1 && budgetCloserIdx < checksIdx,
+    }).toEqual({ found: true, beforeChecks: true });
+  });
+
+  it('(5) the articles-sync closer has no explicit status function, so the implicit success() applies', () => {
+    const closer = steps().find((s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-sync'));
+    const explicitStatus = /always\(\)|failure\(\)|cancelled\(\)|success\(\)/.test(ifOf(closer ?? {}));
+    expect({ found: closer !== undefined, explicitStatus }).toEqual({ found: true, explicitStatus: false });
+  });
+
   it('(5) the articles-sync closer comment starts "The sync ran fine again:" and links the run', () => {
     const closer = steps().find((s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-sync'));
     const run = runOf(closer ?? {});
