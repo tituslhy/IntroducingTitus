@@ -80,6 +80,25 @@ describe("runSyncCli: nothing new", () => {
     expect(existsSync(out("summary.md"))).toBe(false);
   });
 
+  it("never calls around on the drafter when nothing is new", async () => {
+    const events: string[] = [];
+    const around = jest.fn(async <T,>(_slug: string, run: () => Promise<T>): Promise<T> => {
+      events.push("around-start");
+      const r = await run();
+      events.push("around-end");
+      return r;
+    });
+    const drafter = { ...fakeDrafter(), around } as unknown as Drafter;
+    const { env } = cliEnv(["--feed", FIXTURE, "--status", out("status.txt")], { makeDrafter: jest.fn(() => drafter) });
+
+    const code = await runSyncCli(env);
+
+    expect(code).toBe(0);
+    expect(env.makeDrafter).not.toHaveBeenCalled();
+    expect(around).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
   it("reads the feed from fetchFeedXml when no --feed is given", async () => {
     const { env, logs } = cliEnv(["--status", out("status.txt")]);
 
@@ -116,6 +135,48 @@ describe("runSyncCli: something new", () => {
     expect(summary).toContain(MERGE_SENTENCE);
 
     expect(readFileSync(out("title.txt"), "utf8").trim()).toBe(`New article: ${BOUNCER_TITLE}`);
+    expect(readFileSync(out("status.txt"), "utf8").trim()).toBe("added");
+  });
+
+  it("calls the drafter's around hook once for the added article, wrapping note, sections and theme in order", async () => {
+    const events: string[] = [];
+    const around = jest.fn(async <T,>(slug: string, run: () => Promise<T>): Promise<T> => {
+      events.push("around-start:" + slug);
+      const r = await run();
+      events.push("around-end");
+      return r;
+    });
+    const fake = fakeDrafter();
+    const drafter = {
+      note: jest.fn(async (a: Parsed) => {
+        events.push("note");
+        return (fake.note as unknown as (p: Parsed) => Promise<Note>)(a);
+      }),
+      sections: jest.fn(async (a: Parsed, sections: unknown, keys: string[]) => {
+        events.push("sections");
+        return (fake.sections as unknown as (...x: unknown[]) => Promise<Record<string, string>>)(a, sections, keys);
+      }),
+      theme: jest.fn(async (...args: unknown[]) => {
+        events.push("theme");
+        return (fake.theme as unknown as (...x: unknown[]) => Promise<string[]>)(...args);
+      }),
+      around,
+    } as unknown as Drafter;
+    const { env, errors } = cliEnv(
+      ["--feed", FIXTURE, "--pretend-new", BOUNCER, "--summary", out("summary.md"), "--title", out("title.txt"), "--status", out("status.txt")],
+      { makeDrafter: jest.fn(() => drafter) },
+    );
+
+    const code = await runSyncCli(env);
+
+    expect(code).toBe(0);
+    expect(errors).toEqual([]);
+    expect(env.makeDrafter).toHaveBeenCalledTimes(1);
+    expect(around).toHaveBeenCalledTimes(1);
+    expect(around.mock.calls[0][0]).toBe(BOUNCER);
+    expect(events).toEqual([`around-start:${BOUNCER}`, "note", "sections", "theme", "around-end"]);
+    for (const file of CONTENT_FILES) expect(existsSync(join(contentDir, file))).toBe(true);
+    expect(existsSync(join(contentDir, "feed-posts", `${BOUNCER}.json`))).toBe(true);
     expect(readFileSync(out("status.txt"), "utf8").trim()).toBe("added");
   });
 });

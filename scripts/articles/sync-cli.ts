@@ -68,7 +68,16 @@ export async function runSyncCli(env: CliEnv): Promise<number> {
   let drafter: Drafter | undefined;
   const lazy = <K extends keyof Drafter>(name: K) =>
     ((...args: unknown[]) => ((drafter ??= env.makeDrafter())[name] as (...a: unknown[]) => unknown)(...args)) as Drafter[K];
-  const lazyDrafter: Drafter = { note: lazy("note"), sections: lazy("sections"), theme: lazy("theme") };
+  const lazyDrafter: Drafter = {
+    note: lazy("note"),
+    sections: lazy("sections"),
+    theme: lazy("theme"),
+    // One article's drafting as a unit (a trace per article): make the drafter on first use, like the three above.
+    around: <T,>(slug: string, run: () => Promise<T>): Promise<T> => {
+      drafter ??= env.makeDrafter();
+      return drafter.around ? drafter.around(slug, run) : run();
+    },
+  };
 
   let result;
   try {

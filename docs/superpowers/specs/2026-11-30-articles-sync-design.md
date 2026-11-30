@@ -34,7 +34,7 @@ breaks, the job opens a GitHub issue rather than failing silently.
 
 ## Decisions
 
-1. **Source: the RSS feed.** It is read daily (08:00 Singapore), plus on demand. The zip remains the full refresh;
+1. **Source: the RSS feed.** It is read daily (08:17 Singapore, off the hour because GitHub can delay or drop runs at the top of it), plus on demand. The zip remains the full refresh;
    the feed only adds posts that are new.
 2. **Match by post id**, never by URL. The corpus URL is `https://medium.com/@tituslhy/<slug>` (no query string), the
    same form the export gives. No `publication` is set from the feed link.

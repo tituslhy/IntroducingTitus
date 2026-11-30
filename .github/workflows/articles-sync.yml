@@ -18,7 +18,7 @@ name: Articles sync
 
 on:
   schedule:
-    - cron: "0 0 * * *" # 08:00 Singapore
+    - cron: "17 0 * * *" # 08:17 Singapore (not on the hour: GitHub can delay or drop runs at the top of the hour)
   workflow_dispatch:
     inputs:
       pretend_new:
@@ -105,6 +105,14 @@ jobs:
         run: |
           for n in $(gh issue list --label articles-budget --state open --json number --jq '.[].number'); do
             gh issue close "$n" --comment "The budget is back; the sync is running again."
+          done
+
+      # A one-off failure (Medium answered 403 once) opened an articles-sync issue; a good run closes it again.
+      - name: Close the failure issue (the sync works again)
+        if: steps.status.outputs.status == 'added' || steps.status.outputs.status == 'nothing_new'
+        run: |
+          for n in $(gh issue list --label articles-sync --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "The sync ran fine again: $RUN_URL"
           done
 
       # Recorded, not fatal: a PR whose tests or build fail still opens, as a draft.

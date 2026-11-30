@@ -209,7 +209,7 @@ Steps:
 **Files:** Replace `.github/workflows/articles-sync.yml`.
 
 - [ ] Triggers:
-  - `schedule: - cron: "0 0 * * *"` (08:00 Singapore).
+  - `schedule: - cron: "17 0 * * *"` (08:17 Singapore).
   - `workflow_dispatch` with the input `pretend_new` (string, optional, described as "Practice run: treat this existing article slug as new").
 - [ ] Set `permissions: { contents: write, pull-requests: write, issues: write }` and `concurrency: articles-sync`.
 - [ ] Steps:

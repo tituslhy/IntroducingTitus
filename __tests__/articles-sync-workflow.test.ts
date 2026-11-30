@@ -143,7 +143,7 @@ describe('articles-sync workflow', () => {
     expect(Object.keys(wf.jobs ?? {})).toEqual([JOB]);
   });
 
-  it('triggers on a daily 00:00 UTC schedule and a manual dispatch with an optional pretend_new input', () => {
+  it('triggers on a daily 00:17 UTC schedule and a manual dispatch with an optional pretend_new input', () => {
     const t = triggers(wf);
     const schedule = t.schedule as { cron?: string }[] | undefined;
     const dispatch = t.workflow_dispatch as { inputs?: Record<string, { type?: string; required?: boolean }> } | undefined;
@@ -154,7 +154,7 @@ describe('articles-sync workflow', () => {
       type: input?.type,
       required: input?.required ?? false,
     }).toEqual({
-      cron: '0 0 * * *',
+      cron: '17 0 * * *',
       hasInput: true,
       type: 'string',
       required: false,
@@ -274,6 +274,35 @@ describe('articles-sync workflow', () => {
       ifMentionsSuccess: ifOf(closer).includes('added') && ifOf(closer).includes('nothing_new'),
       ifHasFailure: ifOf(closer).includes('failure()'),
     }).toEqual({ found: true, ifMentionsSuccess: true, ifHasFailure: false });
+  });
+
+  it('(5) the failure-report step files or comments on the articles-sync issue and never closes one', () => {
+    const filer = steps().find((s) => ifOf(s).includes('failure()') && runOf(s).includes('articles-sync'));
+    expect({
+      found: filer !== undefined,
+      createsOrComments: /gh issue (create|comment)\b/.test(runOf(filer ?? {})),
+      closes: runOf(filer ?? {}).includes('gh issue close'),
+    }).toEqual({ found: true, createsOrComments: true, closes: false });
+  });
+
+  it('(5) a step closes open articles-sync issues on success, not on failure()', () => {
+    const closer = steps().find((s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-sync'));
+    expect({
+      found: closer !== undefined,
+      listsOpenLabelled: runOf(closer ?? {}).includes('gh issue list --label articles-sync --state open'),
+      ifMentionsAddedAndNothingNew: ifOf(closer ?? {}).includes('added') && ifOf(closer ?? {}).includes('nothing_new'),
+      ifHasFailure: ifOf(closer ?? {}).includes('failure()'),
+    }).toEqual({ found: true, listsOpenLabelled: true, ifMentionsAddedAndNothingNew: true, ifHasFailure: false });
+  });
+
+  it('(5) the articles-sync closer comment starts "The sync ran fine again:" and links the run', () => {
+    const closer = steps().find((s) => runOf(s).includes('gh issue close') && runOf(s).includes('articles-sync'));
+    const run = runOf(closer ?? {});
+    const env = closer?.env ?? {};
+    expect({
+      commentStartsFine: /--comment\s+["']The sync ran fine again:/.test(run),
+      referencesRunUrl: run.includes('RUN_URL') || String(env.RUN_URL ?? '').length > 0,
+    }).toEqual({ commentStartsFine: true, referencesRunUrl: true });
   });
 
   it('(6) no step pushes to main', () => {
