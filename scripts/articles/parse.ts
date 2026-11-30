@@ -193,3 +193,28 @@ export function parseSavedPage(html: string): Parsed | { skip: string } {
 }
 
 export const postId = (url: string) => new URL(url).pathname.split("/").filter(Boolean).pop()?.split("-").pop() ?? "";
+
+/**
+ * Export + joint articles, then the feed posts the export doesn't have. On a slug clash the
+ * export's copy wins and the clash is counted (a feed slug repeated within the feed counts too).
+ */
+export function mergeSources(exported: Parsed[], feed: Parsed[]): { parsed: Parsed[]; feedDuplicates: number } {
+  const seen = new Set(exported.map((a) => a.slug));
+  const added: Parsed[] = [];
+  let feedDuplicates = 0;
+  for (const post of feed) {
+    if (seen.has(post.slug)) {
+      feedDuplicates++;
+      continue;
+    }
+    seen.add(post.slug);
+    added.push(post);
+  }
+  return { parsed: [...exported, ...added], feedDuplicates };
+}
+
+/** Slugs in the current corpus that the next one would lose, in the current corpus's order. */
+export function droppedSlugs(current: { slug: string }[], next: { slug: string }[]): string[] {
+  const kept = new Set(next.map((a) => a.slug));
+  return current.map((a) => a.slug).filter((slug) => !kept.has(slug));
+}

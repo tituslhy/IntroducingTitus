@@ -6,6 +6,7 @@
  *   npm run articles:build -- --no-draft        # don't draft missing notes with an LLM
  *   npm run articles:build -- --allow-unreviewed  # local experiments only, never to ship
  *   npm run articles:build -- --retheme         # redraft the themes from scratch (all unreviewed again)
+ *   npm run articles:build -- --allow-drop      # let the build drop articles the sources no longer have
  *
  * Writes:
  *   content/articles.json       the corpus (server-only; imported by lib/articles.ts),
@@ -52,7 +53,8 @@ import {
   sortRecord,
   type Notes,
 } from "./articles/draft";
-import { parsePost, parseSavedPage, postId, type Parsed } from "./articles/parse";
+import { parseFeedPost, type FeedPost } from "./articles/feed";
+import { droppedSlugs, mergeSources, parsePost, parseSavedPage, postId, type Parsed } from "./articles/parse";
 
 const ROOT = process.cwd();
 const DEFAULT_ZIP = join(ROOT, "resources", "medium-export.zip");
@@ -63,6 +65,7 @@ const META_OUT = join(CONTENT, "articles-meta.json");
 const NOTES_PATH = join(CONTENT, "article-notes.json");
 const THEMES_PATH = join(CONTENT, "article-themes.json");
 const JOINT_DIR = join(ROOT, "resources", "joint-articles");
+const FEED_DIR = join(CONTENT, "feed-posts");
 const UNZIP = "/usr/bin/unzip";
 
 const args = process.argv.slice(2);
@@ -143,7 +146,7 @@ async function main() {
   const postsDir = locatePosts();
   const files = readdirSync(postsDir).filter((f) => f.endsWith(".html")).sort();
   const skipped: Record<string, string[]> = {};
-  const parsed: Parsed[] = [];
+  let parsed: Parsed[] = [];
   for (const file of files) {
     const result = parsePost(file, readFileSync(join(postsDir, file), "utf-8"));
     if ("skip" in result) (skipped[result.skip] ??= []).push(file);
@@ -172,8 +175,23 @@ async function main() {
     seen.add(a.slug);
   }
 
+  // Feed posts (content/feed-posts/*.json, saved by `npm run articles:sync`): a third source.
+  // The export wins on a slug clash, so a full rebuild never drops a post the feed added.
+  const exportedCount = parsed.length - jointCount;
+  const feedFiles = existsSync(FEED_DIR) ? readdirSync(FEED_DIR).filter((f) => f.endsWith(".json")).sort() : [];
+  const feedParsed: Parsed[] = [];
+  for (const file of feedFiles) {
+    const result = parseFeedPost(JSON.parse(readFileSync(join(FEED_DIR, file), "utf-8")) as FeedPost);
+    if ("skip" in result) (skipped[`feed post: ${result.skip}`] ??= []).push(file);
+    else feedParsed.push(result);
+  }
+  const merged = mergeSources(parsed, feedParsed);
+  parsed = merged.parsed;
+  for (const a of parsed) seen.add(a.slug);
+
   console.log(`${files.length} files in ${postsDir}`);
-  console.log(`  ${parsed.length - jointCount} articles from the export, ${jointCount} joint`);
+  console.log(`  ${exportedCount} articles from the export, ${jointCount} joint, ${feedParsed.length - merged.feedDuplicates} from the feed`);
+  if (merged.feedDuplicates) console.log(`  ${merged.feedDuplicates} feed post(s) already in the export`);
   if (unsaved.length) {
     console.warn(`  ${unsaved.length} joint article(s) in my "Joint articles" list have no saved page in resources/joint-articles/:`);
     for (const id of unsaved) console.warn(`    https://medium.com/p/${id}  (open it, Save Page As → "Webpage, HTML Only")`);
@@ -293,6 +311,15 @@ async function main() {
   if (blocked) {
     if (!flags.has("--allow-unreviewed")) fail("Corpus not written. Review the notes and themes, then re-run.");
     console.warn("--allow-unreviewed: writing the corpus anyway. Don't ship this.");
+  }
+
+  // Never drop an article silently: a zip older than the corpus would otherwise remove what the feed added.
+  const current: { slug: string }[] = existsSync(ARTICLES_OUT) ? JSON.parse(readFileSync(ARTICLES_OUT, "utf-8")) : [];
+  const dropped = droppedSlugs(current, articles);
+  if (dropped.length > 0) {
+    const list = `would drop ${dropped.length} article(s): ${dropped.join(", ")}`;
+    if (!flags.has("--allow-drop")) fail(`${list}. Is the zip older than the corpus? Pass --allow-drop to drop them.`);
+    console.warn(`  --allow-drop: ${list}`);
   }
 
   const tree = renderWritingTree(articles, themes);

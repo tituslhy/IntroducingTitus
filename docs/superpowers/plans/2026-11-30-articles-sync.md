@@ -241,6 +241,45 @@ Steps:
   - there is a `failure()` step.
 - [ ] Commit: `ci(articles): daily Medium feed sync opens a PR or an issue`.
 
+### Task 6b: Article 66 reaches every page (added 2026-11-30, at Titus's request)
+
+Audit result: almost everything already derives from `content/articles.json`, `content/articles-meta.json` and `content/article-themes.json`:
+- the counts in `lib/content.ts`;
+- the Writing page (`lib/writing-paper.ts`);
+- the library tree in Ask Titus's prompt;
+- the MCP tools;
+- `/llms.txt`.
+
+The one hand-kept number is `BLOCKCHAIN_ARTICLE_COUNT = 8` (`lib/content.ts:58`), which feeds Ask Titus's prompt ("{{BLOCKCHAIN_ARTICLE_COUNT}} of them on blockchain").
+
+**Files:** Modify `lib/content.ts`. Test `lib/content.test.ts`.
+
+- [ ] **Derive the blockchain count.** `BLOCKCHAIN_ARTICLE_COUNT` becomes the number of entries in `content/article-themes.json` `assignments` whose first theme is `blockchain`. Unit-test-writer tests:
+  - It equals 8 with today's file.
+  - `components/front/no-hardcoded-stats.test.ts` (or a sibling test) fails if `lib/content.ts` assigns a numeric literal to any `*_COUNT` export.
+- [ ] **Rehearse article 66 end to end, with no OpenAI or Jev spend.** Use a throwaway script in your scratchpad; never commit it.
+  1. Build a synthetic `FeedPost`:
+     - title "Rehearsal: article sixty-six"
+     - id `abcdef123456`, slug `rehearsal-article-sixty-six-abcdef123456`
+     - published now
+     - at least 400 words, two `<h3>` headings and one `<figure><img src="https://cdn-images-1.medium.com/max/1024/x.png"></figure>`
+  2. Run `syncArticles` with a fake drafter. The theme it returns is `["blockchain"]`.
+  3. Write the content files exactly as the CLI does.
+  4. `npm run build && PORT=3066 npm start`, then check each of these, using `curl` plus small `tsx` snippets that call the library functions directly (no MCP key and no network calls needed):
+     - [ ] `/`: wherever the count shows, it now reads 66.
+     - [ ] The `<meta name="description">` on `/` reads 66.
+     - [ ] `/writing`: the rehearsal title appears in the 2026 edition, under the Blockchain desk, and the page's count reads 66.
+     - [ ] `/about` and `/colophon`: every place that shows the count reads 66.
+     - [ ] `/llms.txt` lists the rehearsal article.
+     - [ ] MCP: `browseWriting()` lists it, and `readArticle("rehearsal-article-sixty-six-abcdef123456")` returns its text.
+     - [ ] Ask Titus: the built system prompt (from `lib/copilot-prompt.ts`) contains "66" articles and "9 of them on blockchain", and the library tree in it includes the rehearsal title.
+  5. Put everything back:
+     - Stop the server.
+     - `git checkout -- content/` and remove only `content/feed-posts/rehearsal-article-sixty-six-abcdef123456.json`.
+     - `git status --short content/` must be empty.
+  6. Send me the checklist with ✅/❌ and the line of output behind each item.
+- [ ] Commit (only the `lib/content.ts` change and its tests): `fix(content): derive the blockchain article count from the themes`.
+
 ### Task 7: Docs, full checks, hand-back
 
 - [ ] Docs:
