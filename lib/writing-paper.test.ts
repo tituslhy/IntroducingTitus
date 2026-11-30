@@ -1,4 +1,5 @@
 import articleThemes from "@/content/article-themes.json";
+import { ARTICLE_COUNT_NUMBER } from "@/lib/content";
 import { ARTICLES, type Article } from "./articles";
 import { dek, desks, editions, opening, stories, type Story } from "./writing-paper";
 
@@ -261,9 +262,9 @@ describe("editions", () => {
 describe("the real articles", () => {
   const all = stories();
 
-  it("has one story per article in the corpus (65)", () => {
-    expect(ARTICLES).toHaveLength(65);
-    expect(all).toHaveLength(65);
+  it("has one story per article in the corpus", () => {
+    expect(all).toHaveLength(ARTICLES.length);
+    expect(ARTICLES).toHaveLength(ARTICLE_COUNT_NUMBER);
   });
 
   it("files every story under exactly one desk, its first theme", () => {

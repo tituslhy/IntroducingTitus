@@ -76,7 +76,9 @@ describe("syncArticles: nothing new", () => {
     expect(drafter.sections).not.toHaveBeenCalled();
     expect(drafter.theme).not.toHaveBeenCalled();
     expect(result.feedFiles).toEqual({});
-    expect(result.corpus).toEqual(corpusBefore);
+    // The sync keeps the corpus newest first, so compare by slug: nothing added or changed, whatever order the file had.
+    const bySlug = (list: Article[]) => [...list].sort((x, y) => x.slug.localeCompare(y.slug));
+    expect(bySlug(result.corpus)).toEqual(bySlug(corpusBefore));
     expect(result.notes).toEqual(notesBefore);
     expect(result.themes).toEqual(themesBefore);
   });
@@ -113,15 +115,21 @@ describe("syncArticles: one new post", () => {
     }
   });
 
-  it("puts the new article first in a newest-first corpus of the original length", async () => {
+  it("puts the new article in its newest-first place in a corpus of the original length", async () => {
     const { corpus, notes, themes } = withoutBouncer();
 
     const result = await syncArticles({ feed: FEED, corpus, notes, themes, drafter: fakeDrafter() });
 
-    expect(result.corpus[0].slug).toBe(BOUNCER);
     expect(result.corpus).toHaveLength(CORPUS.length);
     const dates = result.corpus.map((a) => a.publishedAt);
     expect(dates).toEqual([...dates].sort().reverse());
+
+    // Its place is set by its date, not by which article is newest today: one slot after every other article that is newer.
+    const added = result.corpus.find((a) => a.slug === BOUNCER);
+    expect(added).toBeDefined();
+    const addedTime = Date.parse(added!.publishedAt);
+    const newerElsewhere = result.corpus.filter((a) => a.slug !== BOUNCER && Date.parse(a.publishedAt) > addedTime).length;
+    expect(result.corpus[newerElsewhere].slug).toBe(BOUNCER);
   });
 
   it("gives the added article the drafter's summary, keywords and section notes", async () => {

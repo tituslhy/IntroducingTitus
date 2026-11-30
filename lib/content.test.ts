@@ -115,6 +115,7 @@ describe("blockchain article count", () => {
     let count = Number.NaN;
     jest.isolateModules(() => {
       jest.doMock(ARTICLES_PATH, () => copy);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- isolateModules needs a synchronous load
       count = require("@/lib/content").BLOCKCHAIN_ARTICLE_COUNT;
     });
     return count;
@@ -125,9 +126,8 @@ describe("blockchain article count", () => {
     jest.resetModules();
   });
 
-  it("is 8 and matches the count computed from content/article-themes.json", () => {
+  it("matches the count computed from content/article-themes.json (not a number typed here, so a new article cannot break it)", () => {
     const computed = Object.values(articleThemes.assignments as Assignments).filter((ids) => ids[0] === "blockchain").length;
-    expect(BLOCKCHAIN_ARTICLE_COUNT).toBe(8);
     expect(BLOCKCHAIN_ARTICLE_COUNT).toBe(computed);
   });
 
@@ -136,7 +136,6 @@ describe("blockchain article count", () => {
     const count = countWithAssignments((a) => {
       a["some-new-post-abc123"] = ["blockchain"];
     });
-    expect(count).toBe(9);
     expect(count).toBe(real + 1);
   });
 
@@ -148,7 +147,6 @@ describe("blockchain article count", () => {
       expect(moved).not.toBe("");
       a[moved] = ["agent-patterns"];
     });
-    expect(count).toBe(7);
     expect(count).toBe(real - 1);
   });
 
@@ -158,6 +156,5 @@ describe("blockchain article count", () => {
       a["some-second-post-xyz789"] = ["agent-patterns", "blockchain"];
     });
     expect(count).toBe(real);
-    expect(count).toBe(8);
   });
 });

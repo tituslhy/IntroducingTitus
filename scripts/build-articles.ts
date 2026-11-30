@@ -32,8 +32,12 @@
  * resources/joint-articles/; the script parses those snapshots and warns about
  * any listed joint article without one. Medium blocks scripted fetches.
  *
- * Re-run whenever I publish. RSS only carries the latest ~10 posts, so the
- * export is the source of truth.
+ * New posts arrive by themselves: a daily GitHub Action (.github/workflows/articles-sync.yml,
+ * `npm run articles:sync`) reads my Medium feed and opens a PR; merging it approves the drafted
+ * notes. Each feed post is saved in content/feed-posts/<slug>.json, and this build reads those as a
+ * third source (the export wins on a slug clash), so a rebuild from an older zip never drops one.
+ * The feed only carries the latest ~10 posts, so the export zip remains the full refresh: re-run
+ * this after downloading a new one (edits to old posts, member-only posts, joint articles).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
