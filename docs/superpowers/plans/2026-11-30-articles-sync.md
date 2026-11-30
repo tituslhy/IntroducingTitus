@@ -223,6 +223,9 @@ Steps:
      - "[Practice] " in front on practice runs;
      - `--draft` plus a "Tests or build failed: <run link>" line at the top of the body when step 4 failed.
   7. `if: failure()`: create or comment on the open `articles-sync` issue, in the same way as `link-check.yml`. Include the run link and say that nothing was added.
+     - When the sync failed because OpenAI refused for money (HTTP 429 with code `insufficient_quota`, or a budget-exceeded error), the sync script prints the line `OPENAI_BUDGET_EXHAUSTED`.
+     - When it sees that line, the issue says: "The OpenAI budget for the articles key is used up. Raise its cap in the OpenAI dashboard or wait for next month. Nothing was added; the next run retries."
+     - The unit-test-writer adds a test: a drafter that rejects with an `insufficient_quota` error makes the CLI print that line.
 - [ ] Put a header comment on the workflow, matching the style of `link-check.yml`: what it does, what the secret is, and how to do a practice run.
 - [ ] `__tests__/issue-agent-workflow.test.ts` shows how this repo tests a workflow file. Ask the unit-test-writer for `__tests__/articles-sync-workflow.test.ts`, asserting that:
   - there is no `${{ inputs` inside any `run:`;
