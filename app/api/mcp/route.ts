@@ -200,11 +200,29 @@ async function serve(req: NextRequest): Promise<Response> {
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) return tooLarge();
 
-  // Read the body ourselves, so a chunked one (no content-length) is capped too, then hand the handler a fresh Request.
+  // Read the body ourselves, in chunks, so a chunked one (no content-length) is capped as it arrives rather
+  // than after it is all in memory; then hand the handler a fresh Request.
   let forwarded: Request = req;
   if (req.method !== "GET" && req.method !== "HEAD") {
-    const body = await req.arrayBuffer();
-    if (body.byteLength > MAX_BODY_BYTES) return tooLarge();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = req.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return tooLarge();
+      }
+      chunks.push(value);
+    }
+    const body = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
     forwarded = new Request(req.url, { method: req.method, headers: req.headers, body });
   }
 
