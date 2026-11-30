@@ -1,0 +1,264 @@
+/** @jest-environment node */
+import fs from 'fs';
+import path from 'path';
+import yaml from 'js-yaml';
+
+// Security-shape guards for the daily articles sync workflow.
+const WORKFLOW_PATH = ['.github', 'workflows', 'articles-sync.yml'];
+const JOB = 'sync';
+const SECRET_NAME = 'OPENAI_API_KEY_ARTICLES';
+const SECRET_EXPR = '${{ secrets.OPENAI_API_KEY_ARTICLES }}';
+const ALLOWED_SECRETS = [SECRET_NAME, 'GITHUB_TOKEN'];
+const FORBIDDEN_PUSHES = ['git push origin main', 'HEAD:main', 'git push origin HEAD:refs/heads/main'];
+
+type Step = {
+  id?: string;
+  name?: string;
+  if?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  with?: Record<string, string>;
+  'continue-on-error'?: boolean;
+  [key: string]: unknown;
+};
+type Job = {
+  if?: string;
+  steps?: Step[];
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  env?: Record<string, string>;
+  permissions?: Record<string, string>;
+  [key: string]: unknown;
+};
+type Workflow = {
+  on?: unknown;
+  jobs?: Record<string, Job>;
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  permissions?: Record<string, string>;
+  [key: string]: unknown;
+};
+
+let wf: Workflow;
+let raw = '';
+
+function readRepoFile(parts: string[]): string {
+  return fs.readFileSync(path.join(process.cwd(), ...parts), 'utf8');
+}
+
+// js-yaml may parse the unquoted `on` key as boolean true (YAML 1.1); accept either.
+function triggers(w: Workflow): Record<string, unknown> {
+  return ((w.on ?? (w as Record<string, unknown>)['true']) ?? {}) as Record<string, unknown>;
+}
+
+function syncJob(): Job {
+  const j = wf.jobs?.[JOB];
+  if (!j) throw new Error(`workflow job "${JOB}" not found`);
+  return j;
+}
+
+function steps(): Step[] {
+  return syncJob().steps ?? [];
+}
+
+function allSteps(): Step[] {
+  return syncJob().steps ?? [];
+}
+
+function runOf(s: Step): string {
+  return s.run ?? '';
+}
+
+function ifOf(s: Step): string {
+  return s.if ?? '';
+}
+
+function stepById(id: string): Step {
+  const s = steps().find((x) => x.id === id);
+  if (!s) throw new Error(`job "${JOB}" has no step with id "${id}"`);
+  return s;
+}
+
+function findStep(pred: (s: Step) => boolean, what: string): Step {
+  const s = steps().find(pred);
+  if (!s) throw new Error(`no step found for: ${what}`);
+  return s;
+}
+
+// Non-comment lines of the file, so header comments do not count as workflow text.
+function bodyText(): string {
+  return raw
+    .split('\n')
+    .filter((l) => !l.trimStart().startsWith('#'))
+    .join('\n');
+}
+
+function misses(text: string, needles: string[]): string[] {
+  return needles.filter((n) => !text.includes(n));
+}
+
+describe('articles-sync workflow', () => {
+  beforeAll(() => {
+    raw = readRepoFile(WORKFLOW_PATH);
+    wf = yaml.load(raw) as Workflow;
+  });
+
+  it('header comment explains the secret and the pretend_new practice input', () => {
+    const firstLine = raw.split('\n')[0] ?? '';
+    expect({
+      startsWithHash: firstLine.startsWith('#'),
+      missing: misses(raw.split('\n').filter((l) => l.startsWith('#')).join('\n'), [SECRET_NAME, 'pretend_new']),
+    }).toEqual({ startsWithHash: true, missing: [] });
+  });
+
+  it('single job named sync', () => {
+    expect(Object.keys(wf.jobs ?? {})).toEqual([JOB]);
+  });
+
+  it('triggers on a daily 00:00 UTC schedule and a manual dispatch with an optional pretend_new input', () => {
+    const t = triggers(wf);
+    const schedule = t.schedule as { cron?: string }[] | undefined;
+    const dispatch = t.workflow_dispatch as { inputs?: Record<string, { type?: string; required?: boolean }> } | undefined;
+    const input = dispatch?.inputs?.pretend_new;
+    expect({
+      cron: schedule?.[0]?.cron,
+      hasInput: input !== undefined,
+      type: input?.type,
+      required: input?.required ?? false,
+    }).toEqual({
+      cron: '0 0 * * *',
+      hasInput: true,
+      type: 'string',
+      required: false,
+    });
+  });
+
+  it('token permissions are exactly contents, pull-requests and issues write', () => {
+    expect(wf.permissions).toEqual({
+      contents: 'write',
+      'pull-requests': 'write',
+      issues: 'write',
+    });
+  });
+
+  it('concurrency group is articles-sync', () => {
+    const group = (wf.concurrency ?? syncJob().concurrency)?.group;
+    expect(group).toBe('articles-sync');
+  });
+
+  it('PRETEND reaches the shell only through job env from the pretend_new input', () => {
+    expect(syncJob().env?.PRETEND).toBe('${{ inputs.pretend_new }}');
+  });
+
+  it('(1) no run string interpolates workflow inputs', () => {
+    const offending = allSteps()
+      .map(runOf)
+      .filter((r) => r.includes('${{ inputs') || r.includes('${{ github.event.inputs'));
+    expect({ offending }).toEqual({ offending: [] });
+  });
+
+  it('(2) the OpenAI secret appears in exactly one step: sync, mapped to OPENAI_API_KEY', () => {
+    const body = bodyText();
+    const stepsWithSecret = allSteps()
+      .filter((s) => JSON.stringify(s).includes(SECRET_NAME))
+      .map((s) => s.id);
+    const syncStep = stepById('sync');
+    expect({
+      stepsWithSecret,
+      bodyOccurrences: body.split(SECRET_NAME).length - 1,
+      envName: syncStep.env?.OPENAI_API_KEY,
+    }).toEqual({
+      stepsWithSecret: ['sync'],
+      bodyOccurrences: 1,
+      envName: SECRET_EXPR,
+    });
+  });
+
+  it('(2) no secret other than OPENAI_API_KEY_ARTICLES or GITHUB_TOKEN is referenced', () => {
+    const body = bodyText();
+    const used = [...body.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
+    const disallowed = used.filter((n) => !ALLOWED_SECRETS.includes(n));
+    expect({
+      disallowed,
+      bulkAccess: ['secrets[', 'toJSON(secrets)'].filter((p) => body.includes(p)),
+      openaiRefs: used.filter((n) => n === SECRET_NAME).length,
+    }).toEqual({ disallowed: [], bulkAccess: [], openaiRefs: 1 });
+  });
+
+  it('(3) gate step is skipped on practice runs and checks for an open articles/sync PR', () => {
+    const gate = stepById('gate');
+    expect({
+      ifMentionsPretend: ifOf(gate).includes('PRETEND'),
+      runMentionsBranch: runOf(gate).includes('articles/sync'),
+    }).toEqual({ ifMentionsPretend: true, runMentionsBranch: true });
+  });
+
+  it('(4) a failure step tells the articles-sync label that nothing was added', () => {
+    const failure = steps().find((s) => ifOf(s).includes('failure()') && runOf(s).includes('articles-sync'));
+    expect({
+      found: failure !== undefined,
+      saysNothingAdded: /nothing (was )?added/i.test(runOf(failure ?? {})),
+    }).toEqual({ found: true, saysNothingAdded: true });
+  });
+
+  it('(5) the articles-budget issue step runs on budget_exhausted and never on failure()', () => {
+    const budget = findStep(
+      (s) => runOf(s).includes('articles-budget') && runOf(s).includes('gh issue create'),
+      'articles-budget issue creation',
+    );
+    expect({
+      found: true,
+      ifMentionsBudget: ifOf(budget).includes("steps.status.outputs.status == 'budget_exhausted'"),
+      ifHasFailure: ifOf(budget).includes('failure()'),
+    }).toEqual({ found: true, ifMentionsBudget: true, ifHasFailure: false });
+  });
+
+  it('(5) a step closes open articles-budget issues on success and never on failure()', () => {
+    const closer = findStep(
+      (s) => runOf(s).includes('articles-budget') && runOf(s).includes('gh issue close'),
+      'articles-budget issue closing',
+    );
+    expect({
+      found: true,
+      ifMentionsSuccess: ifOf(closer).includes('added') && ifOf(closer).includes('nothing_new'),
+      ifHasFailure: ifOf(closer).includes('failure()'),
+    }).toEqual({ found: true, ifMentionsSuccess: true, ifHasFailure: false });
+  });
+
+  it('(6) no step pushes to main', () => {
+    const offending = allSteps()
+      .map(runOf)
+      .flatMap((r) => FORBIDDEN_PUSHES.filter((p) => r.includes(p)));
+    expect({ offending }).toEqual({ offending: [] });
+  });
+
+  it('(6) the commit step writes only to articles/sync and articles/practice- branches', () => {
+    const commit = findStep((s) => runOf(s).includes('git commit'), 'commit step');
+    expect({
+      missing: misses(runOf(commit), ['articles/sync', 'articles/practice-']),
+    }).toEqual({ missing: [] });
+  });
+
+  it('(6) a PR step opens the PR with gh pr create', () => {
+    expect(allSteps().some((s) => runOf(s).includes('gh pr create'))).toBe(true);
+  });
+
+  it('(7) checks step is non-blocking and runs npm test and npm run build', () => {
+    const checks = stepById('checks');
+    expect({
+      continueOnError: checks['continue-on-error'],
+      missing: misses(runOf(checks), ['npm test', 'npm run build']),
+    }).toEqual({ continueOnError: true, missing: [] });
+  });
+
+  it('(8) sync step runs npm run articles:sync', () => {
+    expect(runOf(stepById('sync'))).toContain('npm run articles:sync');
+  });
+
+  it('status step exists', () => {
+    expect(stepById('status')).toBeDefined();
+  });
+
+  it('a final failure step exists and is labelled articles-sync', () => {
+    expect(steps().some((s) => ifOf(s).includes('failure()') && runOf(s).includes('articles-sync'))).toBe(true);
+  });
+});

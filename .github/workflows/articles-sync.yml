@@ -1,19 +1,160 @@
-# TEMPORARY spike (Task 1): can GitHub's runners read the Medium feed? Task 6 replaces this file.
-name: Articles sync (spike)
+# Daily check of my Medium feed (scripts/sync-articles.ts, `npm run articles:sync`). A post the site doesn't have
+# yet is drafted (summary, keywords, section notes, desk) and opened as a PR from `articles/sync` titled
+# "New article: <title>"; merging that PR is the review. Nothing here ever commits to `main`.
+#
+# - One PR at a time: while a PR from `articles/sync` is open, a run only says "Waiting on #N".
+# - The OpenAI key is a separate project key with a small monthly cap, the secret OPENAI_API_KEY_ARTICLES
+#   (`gh secret set OPENAI_API_KEY_ARTICLES`). It is mapped to OPENAI_API_KEY on the sync step only.
+# - A used-up budget is not a failure: one `articles-budget` issue is opened (once), the run stays green, and the
+#   next successful run closes it. Any other error opens (or comments on) an `articles-sync` issue.
+# - Practice run: Actions -> "Articles sync" -> Run workflow, with `pretend_new` set to an existing article's slug
+#   (e.g. your-ai-agent-needs-a-bouncer-f115d5ddac55). It opens a "[Practice] New article: ..." PR from
+#   `articles/practice-<run id>`; close it and delete the branch.
+# - Needs Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests". A PR opened
+#   with the workflow token doesn't start other workflows, so this job runs the tests and build itself.
+name: Articles sync
 
 on:
-  push:
-    branches: [feat/articles-sync]
+  schedule:
+    - cron: "0 0 * * *" # 08:00 Singapore
+  workflow_dispatch:
+    inputs:
+      pretend_new:
+        description: "Practice run: treat this existing article slug as new"
+        required: false
+        type: string
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: articles-sync
+  cancel-in-progress: false
 
 jobs:
-  feed:
+  sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Reaches the shell only through the environment, never through ${{ }} inside a run: script.
+      PRETEND: ${{ inputs.pretend_new }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Fetch the feed
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # Real runs only: a practice run has its own branch and never waits.
+      - name: Is a sync PR already open?
+        id: gate
+        if: env.PRETEND == ''
         run: |
-          curl -sS -A "IntroducingTitus articles sync (+https://introducing-titus.vercel.app)" -o feed.xml -w '%{http_code} %{size_download}\n' https://medium.com/feed/@tituslhy
-          grep -c '<item>' feed.xml
+          open=$(gh pr list --head articles/sync --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            echo "Waiting on #$open"
+            echo "waiting=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync new posts from the feed
+        id: sync
+        if: steps.gate.outputs.waiting != 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY_ARTICLES }}
+        run: |
+          args=(--summary "$RUNNER_TEMP/pr-body.md" --title "$RUNNER_TEMP/pr-title.txt" --status "$RUNNER_TEMP/sync-status")
+          if [ -n "$PRETEND" ]; then args+=(--pretend-new "$PRETEND"); fi
+          npm run articles:sync -- "${args[@]}"
+
+      - name: Read the sync status
+        id: status
+        if: steps.gate.outputs.waiting != 'true'
+        run: |
+          status=none
+          if [ -f "$RUNNER_TEMP/sync-status" ]; then status=$(tr -d '[:space:]' < "$RUNNER_TEMP/sync-status"); fi
+          echo "Sync status: $status"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      # A used-up OpenAI budget is quiet: one issue, opened only if none is open, and the run stays green.
+      - name: Open the budget issue (once)
+        if: steps.status.outputs.status == 'budget_exhausted'
+        run: |
+          gh label create articles-budget --color B76A23 --description "The articles sync's OpenAI budget is used up" --force
+          existing=$(gh issue list --label articles-budget --state open --json number --jq '.[0].number')
+          if [ -z "$existing" ]; then
+            gh issue create --title "The OpenAI budget for the articles sync is used up" --label articles-budget \
+              --body "The OpenAI budget for the articles key is used up. Raise its cap in the OpenAI dashboard, or wait for next month. Nothing was added, and each daily run retries quietly. Run: $RUN_URL"
+          else
+            echo "Issue #$existing is already open."
+          fi
+
+      - name: Close the budget issue (the sync works again)
+        if: steps.status.outputs.status == 'added' || steps.status.outputs.status == 'nothing_new'
+        run: |
+          for n in $(gh issue list --label articles-budget --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "The budget is back; the sync is running again."
+          done
+
+      # Recorded, not fatal: a PR whose tests or build fail still opens, as a draft.
+      - name: Tests and build
+        id: checks
+        if: steps.status.outputs.status == 'added'
+        continue-on-error: true
+        run: |
+          npm test
+          npm run build
+
+      - name: Commit to the sync branch
+        id: commit
+        if: steps.status.outputs.status == 'added'
+        run: |
+          if [ -n "$PRETEND" ]; then branch="articles/practice-$GITHUB_RUN_ID"; else branch="articles/sync"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898783+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add content/
+          git commit -m "$(cat "$RUNNER_TEMP/pr-title.txt")"
+          if [ -z "$PRETEND" ]; then
+            # The gate found no open PR, so any articles/sync left on GitHub belongs to a merged or closed one.
+            git push --force origin "$branch"
+          else
+            git push origin "$branch"
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: Open the PR
+        if: steps.status.outputs.status == 'added'
+        env:
+          BRANCH: ${{ steps.commit.outputs.branch }}
+          CHECKS: ${{ steps.checks.outcome }}
+        run: |
+          gh label create new-article --color B76A23 --description "A new Medium article, drafted for review" --force
+          title=$(cat "$RUNNER_TEMP/pr-title.txt")
+          if [ -n "$PRETEND" ]; then title="[Practice] $title"; fi
+          flags=()
+          if [ "$CHECKS" != "success" ]; then
+            flags+=(--draft)
+            { echo "Tests or build failed: $RUN_URL"; echo; cat "$RUNNER_TEMP/pr-body.md"; } > "$RUNNER_TEMP/pr-body-final.md"
+          else
+            cp "$RUNNER_TEMP/pr-body.md" "$RUNNER_TEMP/pr-body-final.md"
+          fi
+          gh pr create --base main --head "$BRANCH" --title "$title" --label new-article "${flags[@]}" --body-file "$RUNNER_TEMP/pr-body-final.md"
+
+      - name: Report the failure
+        if: failure()
+        run: |
+          gh label create articles-sync --color B76A23 --description "The articles sync failed" --force
+          body="The articles sync failed. Nothing was added. Run: $RUN_URL"
+          existing=$(gh issue list --label articles-sync --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "The articles sync failed" --label articles-sync --body "$body"
+          fi
