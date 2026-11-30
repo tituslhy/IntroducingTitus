@@ -1,12 +1,10 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import BackToTop from '@/components/BackToTop'
 import AskPill from '@/components/tiles/AskPill'
 import RiseIn from '@/components/tiles/RiseIn'
-import { COLOPHON_PATH } from '@/lib/content'
 import type { Correction } from '@/lib/profile'
 import type { Desk, Story } from '@/lib/writing-paper'
 import { PICK_PARAM, parsePick, pickQuestion } from '@/lib/writing-pick'
@@ -198,11 +196,6 @@ export default function WritingPaper({ stories, desks, editions, folio, featured
             )}
             <br />
             <AskPill ask={{ label: 'what to read first', question: 'Which of your articles should I read first?' }} text="Ask what to read first" />
-            <p className="m-0 mt-2.5 text-[11.5px] leading-[1.5] max-[960px]:text-left">
-              <Link href={`${COLOPHON_PATH}#mcp`} className="text-amber underline underline-offset-2">
-                On the wire: plug this paper into your <span className="whitespace-nowrap">agent →</span>
-              </Link>
-            </p>
           </div>
         </header>
 

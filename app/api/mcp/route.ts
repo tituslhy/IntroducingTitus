@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod4";
 import { createRateLimiter, getClientIp } from "@/lib/api-guards";
 import { SITE_URL } from "@/lib/content";
+import { authenticate, refusal } from "@/lib/mcp-auth";
 import {
   browseWriting,
   nextWritingPage,
@@ -17,18 +18,21 @@ import type { SearchFallback } from "@/lib/writing-search";
 
 // ---------------------------------------------------------------------------
 // /api/mcp: my Medium articles as an MCP server (Streamable HTTP, stateless).
+// PRIVATE: every call, every method, needs `Authorization: Bearer <key>` from the
+// MCP_API_KEYS list (lib/mcp-auth.ts); with none configured, every call is refused.
 // Three read-only tools: search_writing, read_article, browse_writing. No chat,
 // no OpenAI call: the caller's own model does the thinking. Search is Ask
 // Titus's (lib/writing-search.ts + mergeByTopic), so a fix in one is a fix in
 // both. Design: docs/superpowers/specs/2026-11-30-mcp-writing-server-design.md.
 //
-// Guards: bodies over 16 KB are refused before parsing; only *new searches* (they
+// Guards: the key check runs first, before the body is read; bodies over 16 KB are refused before parsing; only *new searches* (they
 // spend Jev credit) are limited here, 10 a minute and 300 a day per IP. The binding
 // limit for everything else is the Vercel Firewall rule on /api (20 a minute per IP).
 // No checkOrigin and no CORS: MCP clients call from servers and desktops, not from
 // this site's pages.
 //
-// Logging: one JSON line per tool call, timing and counts only. NEVER the topics,
+// Logging: one JSON line per tool call: the key's name, timing and counts. A refused call logs
+// only {"event":"mcp_auth_refused"}. NEVER a presented token or key, the topics,
 // cursors, requested ids, article text or IPs: a stranger's search terms can carry
 // private context. The handler's own verbose logging, onEvent and telemetry stay off
 // for the same reason (they carry tool arguments and results).
@@ -75,7 +79,7 @@ const asResult = (payload: Payload): CallToolResult =>
     ? { content: [{ type: "text", text: payload.error }], isError: true }
     : { content: [{ type: "text", text: JSON.stringify(payload) }] };
 
-type LogLine = { tool: string; ms: number; results: number; remaining?: number; fallback?: SearchFallback; limited?: boolean };
+type LogLine = { tool: string; client: string; ms: number; results: number; remaining?: number; fallback?: SearchFallback; limited?: boolean };
 const log = (line: LogLine) => console.log(JSON.stringify({ event: "mcp_tool", ...line }));
 
 /** "40 seconds", "5 minutes", "3 hours". */
@@ -102,7 +106,7 @@ const remainingOf = (payload: Payload): number | undefined =>
 // A failure ranks worse than a fallback that still found something.
 const FALLBACK_ORDER: SearchFallback[] = ["stage1_failed", "stage2_failed", "single"];
 
-function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
+function registerTools(server: McpServer, ip: string, client: string, signal: AbortSignal) {
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
   server.registerTool(
@@ -123,7 +127,7 @@ function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
     async ({ topics, cursor }) => {
       const started = Date.now();
       const done = (payload: Payload, extra: Partial<LogLine> = {}) => {
-        log({ tool: "search_writing", ms: Date.now() - started, results: countOf(payload), remaining: remainingOf(payload), ...extra });
+        log({ tool: "search_writing", client, ms: Date.now() - started, results: countOf(payload), remaining: remainingOf(payload), ...extra });
         return asResult(payload);
       };
 
@@ -165,7 +169,7 @@ function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
     ({ id, section }) => {
       const started = Date.now();
       const payload = readArticle(id, section);
-      log({ tool: "read_article", ms: Date.now() - started, results: countOf(payload) });
+      log({ tool: "read_article", client, ms: Date.now() - started, results: countOf(payload) });
       return asResult(payload);
     }
   );
@@ -184,7 +188,7 @@ function registerTools(server: McpServer, ip: string, signal: AbortSignal) {
     () => {
       const started = Date.now();
       const payload = browseWriting();
-      log({ tool: "browse_writing", ms: Date.now() - started, results: payload.themes.reduce((n, t) => n + t.articles.length, 0) });
+      log({ tool: "browse_writing", client, ms: Date.now() - started, results: payload.themes.reduce((n, t) => n + t.articles.length, 0) });
       return asResult(payload);
     }
   );
@@ -197,6 +201,13 @@ const tooLarge = () =>
   });
 
 async function serve(req: NextRequest): Promise<Response> {
+  // First, before anything is read: no key, a wrong key and no configured keys all get the same 401.
+  const client = authenticate(req.headers.get("authorization"));
+  if (client === null) {
+    console.log(JSON.stringify({ event: "mcp_auth_refused" }));
+    return refusal();
+  }
+
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) return tooLarge();
 
@@ -228,7 +239,7 @@ async function serve(req: NextRequest): Promise<Response> {
 
   // Stateless, so a handler per request is cheap, and it lets the tools see this caller's IP.
   const ip = getClientIp(req);
-  const handler = createMcpHandler((server) => registerTools(server, ip, req.signal), {
+  const handler = createMcpHandler((server) => registerTools(server, ip, client, req.signal), {
     serverInfo: { name: "titus-writing", version: "1.0.0" },
     instructions: SERVER_INSTRUCTIONS,
     telemetry: false,

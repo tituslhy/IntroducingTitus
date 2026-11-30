@@ -23,6 +23,11 @@ const searchMock = searchMyWriting as unknown as jest.Mock;
 const URL_BASE = "https://introducing-titus.vercel.app/api/mcp";
 const SECRET = "secret-topic-xyz";
 
+// Every request in this file presents KEY, held by the caller named "tester" (set in beforeEach).
+const KEY = "a".repeat(40);
+const OTHER_KEY = "b".repeat(40);
+const ORIGINAL_KEYS = process.env.MCP_API_KEYS;
+
 // ---------------------------------------------------------------------------
 // Requests and responses
 // ---------------------------------------------------------------------------
@@ -36,14 +41,19 @@ const freshIp = () => {
 
 let rpcId = 0;
 
-const headersFor = (ip: string): Record<string, string> => ({
+const baseHeaders = (ip: string): Record<string, string> => ({
   "content-type": "application/json",
   accept: "application/json, text/event-stream",
   "x-forwarded-for": ip,
 });
 
-function mcpRequest(body: unknown, ip: string): NextRequest {
-  return new NextRequest(URL_BASE, { method: "POST", body: JSON.stringify(body), headers: headersFor(ip) });
+const headersFor = (ip: string, key: string = KEY): Record<string, string> => ({
+  ...baseHeaders(ip),
+  authorization: `Bearer ${key}`,
+});
+
+function mcpRequest(body: unknown, ip: string, key?: string): NextRequest {
+  return new NextRequest(URL_BASE, { method: "POST", body: JSON.stringify(body), headers: headersFor(ip, key) });
 }
 
 type RpcResponse = {
@@ -68,16 +78,16 @@ async function parseRpc(res: Response): Promise<RpcResponse | undefined> {
 }
 
 /** One JSON-RPC request, with no session header carried over from anything before it. */
-async function rpc(method: string, params: Record<string, unknown> | undefined, ip: string): Promise<RpcResponse | undefined> {
+async function rpc(method: string, params: Record<string, unknown> | undefined, ip: string, key?: string): Promise<RpcResponse | undefined> {
   rpcId++;
-  const res = await POST(mcpRequest({ jsonrpc: "2.0", id: rpcId, method, params }, ip));
+  const res = await POST(mcpRequest({ jsonrpc: "2.0", id: rpcId, method, params }, ip, key));
   return parseRpc(res);
 }
 
 type ToolResult = { content: { type: string; text: string }[]; isError?: boolean; structuredContent?: unknown };
 
-async function callTool(name: string, args: Record<string, unknown>, ip: string): Promise<ToolResult> {
-  const msg = await rpc("tools/call", { name, arguments: args }, ip);
+async function callTool(name: string, args: Record<string, unknown>, ip: string, key?: string): Promise<ToolResult> {
+  const msg = await rpc("tools/call", { name, arguments: args }, ip, key);
   if (!msg?.result) throw new Error(`tools/call ${name} gave no result: ${JSON.stringify(msg)}`);
   return msg.result as unknown as ToolResult;
 }
@@ -159,12 +169,15 @@ function mcpToolLines(spies: ConsoleSpies): Record<string, unknown>[] {
 // Every test runs with console silenced; the logging tests read what was written through these spies.
 let spies: ConsoleSpies;
 beforeEach(() => {
+  process.env.MCP_API_KEYS = `tester=${KEY}`;
   searchMock.mockReset();
   searchReturns(hits());
   spies = spyConsole();
 });
 
 afterEach(() => {
+  if (ORIGINAL_KEYS === undefined) delete process.env.MCP_API_KEYS;
+  else process.env.MCP_API_KEYS = ORIGINAL_KEYS;
   jest.restoreAllMocks();
 });
 
@@ -458,7 +471,7 @@ describe("GET and DELETE", () => {
     ["GET", GET],
     ["DELETE", DELETE],
   ])("%s does not crash", async (method, handler) => {
-    const req = new NextRequest(URL_BASE, { method, headers: { accept: "application/json, text/event-stream", "x-forwarded-for": freshIp() } });
+    const req = new NextRequest(URL_BASE, { method, headers: { ...baseHeaders(freshIp()), authorization: `Bearer ${KEY}` } });
     const res = await handler(req);
     expect(res.status).toBeLessThan(500);
     await res.body?.cancel();
@@ -480,10 +493,12 @@ describe("logging", () => {
     expect(logged).not.toContain(ip);
     expect(logged).not.toContain(page.cursor as string);
     expect(logged).not.toContain(ARTICLES[0].body.slice(0, 60));
+    expect(logged).not.toContain(KEY);
 
     const lines = mcpToolLines(spies);
     const search = lines.find((l) => l.tool === "search_writing");
     expect(search).toBeDefined();
+    expect(search?.client).toBe("tester");
     expect(typeof search?.ms).toBe("number");
     expect(typeof search?.results).toBe("number");
     expect(search).not.toHaveProperty("fallback");
@@ -520,6 +535,7 @@ describe("logging", () => {
     const msg = await rpc("tools/call", { name: "search_writing", arguments: { topics: SECRET } }, ip);
     expect(msg).toBeDefined();
     expect(allLogged(spies)).not.toContain(SECRET);
+    expect(allLogged(spies)).not.toContain(KEY);
     expect(allLogged(spies)).not.toContain(ip);
   });
 
@@ -529,6 +545,7 @@ describe("logging", () => {
     const refused = await callTool("search_writing", { topics: [SECRET] }, ip);
     expect(textOf(refused)).toMatch(/^Search limit reached/);
     expect(allLogged(spies)).not.toContain(SECRET);
+    expect(allLogged(spies)).not.toContain(KEY);
     expect(allLogged(spies)).not.toContain(ip);
     const limitedLine = mcpToolLines(spies).find((l) => l.limited === true);
     expect(limitedLine).toBeDefined();
@@ -538,12 +555,14 @@ describe("logging", () => {
     const result = await callTool("search_writing", { cursor: SECRET }, freshIp());
     expect(result.isError).toBe(true);
     expect(allLogged(spies)).not.toContain(SECRET);
+    expect(allLogged(spies)).not.toContain(KEY);
   });
 
   it("read_article with a secret id leaks nothing into logs", async () => {
     const result = await callTool("read_article", { id: SECRET }, freshIp());
     expect(result.isError).toBe(true);
     expect(allLogged(spies)).not.toContain(SECRET);
+    expect(allLogged(spies)).not.toContain(KEY);
   });
 });
 
@@ -567,5 +586,209 @@ describe("route source", () => {
 
   it("sets no Access-Control headers", () => {
     expect(source).not.toMatch(/Access-Control/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. Private: every call needs a key from MCP_API_KEYS (lib/mcp-auth.ts)
+// ---------------------------------------------------------------------------
+
+const PRIVATE_JSON = JSON.stringify({ error: "This MCP server is private. Write to tituslhy@gmail.com for a key." });
+const CHALLENGE = 'Bearer realm="titus-writing"';
+const INIT = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } },
+};
+
+/** A POST carrying exactly these headers. */
+const rawPost = (body: unknown, headers: Record<string, string>) =>
+  new NextRequest(URL_BASE, { method: "POST", body: JSON.stringify(body), headers });
+
+const toolCallBody = (name: string, args: Record<string, unknown>) => ({
+  jsonrpc: "2.0",
+  id: 7,
+  method: "tools/call",
+  params: { name, arguments: args },
+});
+
+/** A body stream that reports each pull, so a test can see whether the route read it. */
+function observedBody(onPull: () => void, bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        onPull();
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 }
+  );
+}
+
+describe("private: a key is required", () => {
+  it("no Authorization header is a 401 with the exact body and challenge", async () => {
+    const res = await POST(rawPost(INIT, baseHeaders(freshIp())));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    expect(await res.text()).toBe(PRIVATE_JSON);
+    expect(res.headers.get("www-authenticate")).toBe(CHALLENGE);
+  });
+
+  it.each([
+    ["a wrong key", `Bearer ${"c".repeat(40)}`],
+    ["a prefix of the real key", `Bearer ${KEY.slice(0, 39)}`],
+    ["the real key plus extra characters", `Bearer ${KEY}extra`],
+    ["an empty token", "Bearer "],
+  ])("%s is a 401", async (_label, authorization) => {
+    const res = await POST(rawPost(INIT, { ...baseHeaders(freshIp()), authorization }));
+    expect(res.status).toBe(401);
+    expect(await res.text()).toBe(PRIVATE_JSON);
+  });
+
+  it("the right key lets initialize and tools/list through, with the three tools", async () => {
+    const ip = freshIp();
+    const init = await POST(rawPost(INIT, headersFor(ip)));
+    expect(init.status).toBe(200);
+    expect((await parseRpc(init))?.result).toBeDefined();
+
+    const list = await rpc("tools/list", {}, ip);
+    const names = (list?.result as { tools: { name: string }[] }).tools.map((t) => t.name).sort();
+    expect(names).toEqual(["browse_writing", "read_article", "search_writing"]);
+  });
+
+  it("with MCP_API_KEYS unset, a request presenting a key is still a 401", async () => {
+    delete process.env.MCP_API_KEYS;
+    const res = await POST(rawPost(INIT, { ...baseHeaders(freshIp()), authorization: `Bearer ${KEY}`, "x-api-key": KEY }));
+    expect(res.status).toBe(401);
+  });
+
+  it("with only malformed entries configured, every presented key is a 401", async () => {
+    process.env.MCP_API_KEYS = `tester=${"a".repeat(31)},no-equals-${OTHER_KEY},Bad Name=${OTHER_KEY}`;
+    for (const key of ["a".repeat(31), OTHER_KEY, KEY]) {
+      const res = await POST(rawPost(INIT, headersFor(freshIp(), key)));
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it("malformed entries mixed with a valid one: the valid key works, the malformed keys do not", async () => {
+    process.env.MCP_API_KEYS = `Bad Name=${OTHER_KEY},short=abc,tester=${KEY}`;
+    expect((await POST(rawPost(INIT, headersFor(freshIp(), KEY)))).status).toBe(200);
+    expect((await POST(rawPost(INIT, headersFor(freshIp(), OTHER_KEY)))).status).toBe(401);
+    expect((await POST(rawPost(INIT, headersFor(freshIp(), "abc")))).status).toBe(401);
+  });
+
+  it("with two keys configured, each works and its tool line carries that key's own name", async () => {
+    process.env.MCP_API_KEYS = `alice=${KEY},bob=${OTHER_KEY}`;
+    await callTool("browse_writing", {}, freshIp(), KEY);
+    await callTool("browse_writing", {}, freshIp(), OTHER_KEY);
+    expect(mcpToolLines(spies).map((l) => l.client)).toEqual(["alice", "bob"]);
+  });
+
+  it("GET and DELETE with no key are 401, not 405", async () => {
+    for (const [method, handler] of [
+      ["GET", GET],
+      ["DELETE", DELETE],
+    ] as const) {
+      const req = new NextRequest(URL_BASE, { method, headers: { accept: "application/json, text/event-stream", "x-forwarded-for": freshIp() } });
+      const res = await handler(req);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe(CHALLENGE);
+      await res.body?.cancel();
+    }
+  });
+
+  it("GET with the key is 405, so the key check runs before the handler", async () => {
+    const req = new NextRequest(URL_BASE, { method: "GET", headers: { ...baseHeaders(freshIp()), authorization: `Bearer ${KEY}` } });
+    const res = await GET(req);
+    expect(res.status).toBe(405);
+    await res.body?.cancel();
+  });
+
+  it("an unauthenticated body over 16 KB is a 401, not a 413", async () => {
+    const big = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(17_000) } });
+    const req = new NextRequest(URL_BASE, {
+      method: "POST",
+      body: big,
+      headers: { ...baseHeaders(freshIp()), "content-length": String(big.length) },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("an authenticated body over 16 KB is still a 413", async () => {
+    const big = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(17_000) } });
+    const req = new NextRequest(URL_BASE, {
+      method: "POST",
+      body: big,
+      headers: { ...headersFor(freshIp()), "content-length": String(big.length) },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+  });
+
+  it("an unauthenticated request never reads its body, while an authenticated one does", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(INIT));
+    const refusedPull = jest.fn();
+    const refusedReq = new NextRequest(URL_BASE, {
+      method: "POST",
+      body: observedBody(refusedPull, bytes),
+      duplex: "half",
+      headers: baseHeaders(freshIp()),
+    } as unknown as ConstructorParameters<typeof NextRequest>[1]);
+    expect((await POST(refusedReq)).status).toBe(401);
+    expect(refusedPull).not.toHaveBeenCalled();
+
+    // Control: the same stream, authenticated, is read.
+    const allowedPull = jest.fn();
+    const allowedReq = new NextRequest(URL_BASE, {
+      method: "POST",
+      body: observedBody(allowedPull, bytes),
+      duplex: "half",
+      headers: headersFor(freshIp()),
+    } as unknown as ConstructorParameters<typeof NextRequest>[1]);
+    expect((await POST(allowedReq)).status).toBe(200);
+    expect(allowedPull).toHaveBeenCalled();
+  });
+
+  it("an unauthenticated search never reaches the search", async () => {
+    const res = await POST(rawPost(toolCallBody("search_writing", { topics: ["agents"] }), baseHeaders(freshIp())));
+    expect(res.status).toBe(401);
+    expect(searchMock).not.toHaveBeenCalled();
+  });
+
+  it("a refused call logs exactly one line, {event:'mcp_auth_refused'}, with no token, key or IP", async () => {
+    const ip = freshIp();
+    const presented = "c".repeat(40) + "-presented";
+    expect((await POST(rawPost(INIT, headersFor(ip, presented)))).status).toBe(401);
+
+    const calls = CONSOLE_METHODS.flatMap((m) => spies[m].mock.calls) as unknown[][];
+    expect(calls).toHaveLength(1);
+    const line = calls[0][0] as string;
+    expect(JSON.parse(line)).toEqual({ event: "mcp_auth_refused" });
+    expect(line).not.toContain(presented);
+    expect(line).not.toContain(KEY);
+    expect(line).not.toContain(ip);
+  });
+
+  it("an authenticated tool line names the client, and no token, key or IP reaches any console method", async () => {
+    const ip = freshIp();
+    await callTool("search_writing", { topics: ["agents"] }, ip);
+    const search = mcpToolLines(spies).find((l) => l.tool === "search_writing");
+    expect(search?.client).toBe("tester");
+    expect(allLogged(spies)).not.toContain(KEY);
+    expect(allLogged(spies)).not.toContain(ip);
+  });
+
+  it("a search refused by the per-minute limit still says so, and its line has limited and client", async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) await callTool("search_writing", { topics: [`limit ${i}`] }, ip);
+    const refused = await callTool("search_writing", { topics: ["one more"] }, ip);
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toMatch(/^Search limit reached/);
+
+    const searches = mcpToolLines(spies).filter((l) => l.tool === "search_writing");
+    expect(searches[searches.length - 1]).toMatchObject({ limited: true, client: "tester" });
   });
 });
