@@ -3,7 +3,7 @@
  */
 import themesFile from "@/content/article-themes.json";
 import { ARTICLES, type Article } from "@/lib/articles";
-import { COLOPHON_PATH, MCP_URL, SITE_URL } from "@/lib/content";
+import { SITE_URL } from "@/lib/content";
 import { NAME, SIGN_OFF_TITLE, SITE_PAGES } from "@/lib/profile";
 import type { Themes } from "@/lib/writing-tree";
 import * as route from "./route";
@@ -54,13 +54,32 @@ describe("GET /llms.txt header", () => {
     expect(next!.startsWith(">")).toBe(true);
     expect(next).toContain(SIGN_OFF_TITLE);
   });
+});
 
-  it("names the MCP endpoint and the colophon anchor", async () => {
+describe("GET /llms.txt keeps the MCP server out", () => {
+  it("has no /api/mcp anywhere in the text", async () => {
     const body = await fetchBody();
-    expect(MCP_URL).toBe("https://introducing-titus.vercel.app/api/mcp");
-    expect(body).toContain("https://introducing-titus.vercel.app/api/mcp");
-    expect(body).toContain("https://introducing-titus.vercel.app/colophon#mcp");
-    expect(body).toContain(`${SITE_URL}${COLOPHON_PATH}#mcp`);
+    expect(body).not.toContain("/api/mcp");
+  });
+
+  it("has no MCP before the Articles heading (the article map may still list MCP-titled articles)", async () => {
+    const lines = await bodyLines();
+    const before = lines.slice(0, lines.indexOf("## Articles")).join("\n");
+    expect(lines.indexOf("## Articles")).toBeGreaterThan(0);
+    expect(before).not.toMatch(/MCP/);
+  });
+
+  it("has no link to the colophon's #mcp anchor", async () => {
+    const body = await fetchBody();
+    expect(body).not.toContain("#mcp");
+  });
+
+  it("keeps the article map and the Site links", async () => {
+    const body = await fetchBody();
+    expect(body).toContain("## Articles");
+    expect(body).toContain("## Site");
+    expect(body).toContain(`- [Home](${SITE_URL}/)`);
+    expect(body).toContain(`(${SITE_URL}/colophon)`);
   });
 });
 

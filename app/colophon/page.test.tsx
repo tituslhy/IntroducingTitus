@@ -61,7 +61,7 @@ describe("ColophonPage sections", () => {
       "One source of truth",
       "Guardrails",
       "Recruiter mode",
-      "Plug my writing into your agent",
+      "My writing, inside your agent",
       "What it won’t do",
       "Stack",
     ]);
@@ -764,10 +764,7 @@ describe("ColophonPage short version", () => {
 });
 
 describe("ColophonPage MCP section (#mcp)", () => {
-  const MCP_TITLE = "Plug my writing into your agent";
-  const URL = "https://introducing-titus.vercel.app/api/mcp";
-  const SETUP = `claude mcp add --transport http titus-writing ${URL}`;
-  const JSON_SNIPPET = '{"mcpServers":{"titus-writing":{"url":"https://introducing-titus.vercel.app/api/mcp"}}}';
+  const MCP_TITLE = "My writing, inside your agent";
 
   function mcpSection(): HTMLElement {
     const section = document.getElementById("mcp");
@@ -815,28 +812,26 @@ describe("ColophonPage MCP section (#mcp)", () => {
     expect(occurrences).toBe(1);
   });
 
-  it("gives the full server URL in a copy line", () => {
+  it("says the server is private, with a mailto link to write for a key, in amber and underlined", () => {
     render(<ColophonPage />);
 
     const section = mcpSection();
-    expect(within(section).getByText(URL, { selector: "code" })).toBeInTheDocument();
-    expect(within(section).getByRole("button", { name: "Copy the server URL" })).toBeInTheDocument();
+    expect(section.textContent).toMatch(/this server is private/);
+    const link = within(section).getByRole("link", { name: "write to me for a key" });
+    expect(link).toHaveAttribute("href", "mailto:tituslhy@gmail.com");
+    expect(link).toHaveClass("text-amber");
+    expect(link).toHaveClass("underline");
   });
 
-  it("gives the claude mcp add setup line in a copy line", () => {
+  it("has no copy buttons, and no server URL, setup command or client config anywhere in the section", () => {
     render(<ColophonPage />);
 
     const section = mcpSection();
-    expect(within(section).getByText(SETUP, { selector: "code" })).toBeInTheDocument();
-    expect(within(section).getByRole("button", { name: "Copy the Claude Code command" })).toBeInTheDocument();
-  });
-
-  it("gives the mcpServers JSON snippet in a copy line", () => {
-    render(<ColophonPage />);
-
-    const section = mcpSection();
-    expect(within(section).getByText(JSON_SNIPPET, { selector: "code" })).toBeInTheDocument();
-    expect(within(section).getByRole("button", { name: "Copy the client config" })).toBeInTheDocument();
+    expect(within(section).queryAllByRole("button")).toHaveLength(0);
+    const text = section.textContent ?? "";
+    expect(text).not.toContain("/api/mcp");
+    expect(text).not.toContain("claude mcp add");
+    expect(text).not.toContain("mcpServers");
   });
 
   it.each(["search_writing", "read_article", "browse_writing"])("names the %s tool in code", (name) => {
@@ -845,12 +840,17 @@ describe("ColophonPage MCP section (#mcp)", () => {
     expect(within(mcpSection()).getByText(name, { selector: "code" })).toBeInTheDocument();
   });
 
-  it("states the request and search limits, and that search terms are not logged", () => {
+  it("gives the Limits and privacy row exactly, with no promise about request rates", () => {
     render(<ColophonPage />);
 
-    const text = mcpSection().textContent ?? "";
-    expect(text).toContain("About 20 requests a minute in all, and 10 new searches a minute.");
-    expect(text).toContain("Search terms aren’t logged, only timing and counts.");
+    const section = mcpSection();
+    expect(
+      within(section).getByText("Keys only. I log which key called, with timing and counts, never your search terms.", { selector: "p" })
+    ).toBeInTheDocument();
+    const text = section.textContent ?? "";
+    expect(text).not.toContain("only timing and counts");
+    expect(text).not.toContain("20 requests");
+    expect(text).not.toContain("10 new searches");
   });
 
   it("has no exclamation marks and no emoji", () => {

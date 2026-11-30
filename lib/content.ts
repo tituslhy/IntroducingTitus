@@ -87,6 +87,3 @@ export const COLOPHON_PATH = '/colophon'
 
 /** Canonical production domain, used across metadata, sitemap, robots, and OG/icon routes. */
 export const SITE_URL = 'https://introducing-titus.vercel.app'
-
-/** The MCP server for my writing (app/api/mcp/route.ts): shown on the colophon and in /llms.txt. */
-export const MCP_URL = `${SITE_URL}/api/mcp`

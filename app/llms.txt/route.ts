@@ -1,6 +1,6 @@
 import themesFile from "@/content/article-themes.json";
 import { ARTICLES } from "@/lib/articles";
-import { ARTICLE_COUNT_SHORT, COLOPHON_PATH, MCP_URL, SITE_URL } from "@/lib/content";
+import { ARTICLE_COUNT_SHORT, COLOPHON_PATH, SITE_URL } from "@/lib/content";
 import { CURRENT_ROLE, NAME, SIGN_OFF_TITLE, SITE_PAGES } from "@/lib/profile";
 import { newestFirst, type Themes } from "@/lib/writing-tree";
 
@@ -18,10 +18,6 @@ function render(): string {
     `# ${NAME.preferred}`,
     "",
     `> ${SIGN_OFF_TITLE} in ${CURRENT_ROLE.location}. ${ARTICLE_COUNT_SHORT} on building production AI systems.`,
-    "",
-    `My articles are open to agents over MCP (Model Context Protocol, Streamable HTTP, read-only). ` +
-      `Connect to ${MCP_URL} to search them, read them in full, or browse them by theme. ` +
-      `Setup is on the colophon: ${SITE_URL}${COLOPHON_PATH}#mcp.`,
     "",
     "## Articles",
   ];

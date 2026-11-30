@@ -8,8 +8,8 @@
  * both end at Jev's section pick. After the drawer, a dashed voice step: a
  * spoken question's reply is also read aloud on the visitor's device (a typed
  * one ends at the drawer). Boxed apart, and dashed, is a second way in that is
- * not part of any reply: an outside agent (Claude, Cursor, …) calling my MCP
- * server at /api/mcp, framed after the reply: its search_writing runs the same
+ * not part of any reply: an outside agent (Claude, Cursor, …) with a key calling my
+ * private MCP server at /api/mcp, framed after the reply: its search_writing runs the same
  * Jev filter, rank and merge (drawn again inside the frame) and stops at a page of
  * cards, and its read_article and browse_writing read straight from the corpus. A row on desktop, a column on mobile: two
  * SVGs, one hidden per breakpoint (display:none also drops it from the a11y tree).
@@ -328,7 +328,7 @@ export default function ReplyDiagram({
     `and that article text goes back to GPT. Each tool can be called at most ${MAX_READING_CALLS} times per reply, and a reply reads at most ${MAX_ARTICLES_PER_REPLY} articles. ` +
     `GPT's answer then passes output checks and streams to the drawer. ` +
     `If the question was spoken, the reply is also read aloud by a voice made on the visitor's device (Kokoro, in the browser on WebGPU); a typed question ends at the drawer. ` +
-    `Separately, and not part of any reply, an outside agent such as Claude or Cursor can call my MCP server at /api/mcp (drawn dashed): ` +
+    `Separately, and not part of any reply, an outside agent with a key (Claude or Cursor, say) can call my private MCP server at /api/mcp (drawn dashed): ` +
     `its search_writing tool runs the same Jev filter, rank and merge and returns ${PAGE_SIZE} articles and a cursor to the agent (no Jev sections: the agent's model picks from each article's outline), and its read_article and browse_writing tools read straight from the corpus.`
 
   const stateOf: StateOf = (k) => (state ? (state[k] ?? 'idle') : undefined)

@@ -716,7 +716,7 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     container.querySelectorAll('g[data-k="mcp"]').forEach((g) => expect(g).toHaveAttribute("data-state", "idle"));
   });
 
-  it("describes the MCP server, its tools, the cursor and that it is separate from a reply, in both aria-labels", () => {
+  it("describes the private MCP server, its tools, the cursor, the key, and that it is separate from a reply, in both aria-labels", () => {
     const { container } = render(<ReplyDiagram articleCount={65} />);
 
     for (const svg of svgsOf(container)) {
@@ -725,6 +725,8 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
         expect(label).toContain(s);
       }
       expect(label).toMatch(/Separately, and not part of any reply/);
+      expect(label).toContain("with a key");
+      expect(label).toContain("private");
     }
   });
 

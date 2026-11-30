@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { PAGE_TARGET_IDS } from "./profile";
 import { STARTER_PROMPTS } from "./starter-prompts";
 import recordedTour from "@/content/site-tour.json";
@@ -636,3 +638,28 @@ describe("TOUR_ON_SITE", () => {
     expect(typeof TOUR_ON_SITE).toBe("boolean")
   })
 })
+
+// The tour's writing and colophon beats are the same as main: the MCP clauses were rolled back.
+describe("the shipped tour has no MCP wording", () => {
+  const WRITING_SAY =
+    "My writing is a newspaper of articles by year and theme, and you can ask me about any of them. Here are two examples you’ll also find in Ask Titus after the tour.";
+  const COLOPHON_SAY = "Want to learn more about me, the copilot? Click here. The colophon shows how I’m built and tested.";
+  const says = recordedTour.steps.map((s) => s.say);
+
+  it("keeps the writing beat's line exactly as on main", () => {
+    expect(says).toContain(WRITING_SAY);
+  });
+
+  it("keeps the colophon beat's line exactly as on main", () => {
+    expect(says).toContain(COLOPHON_SAY);
+  });
+
+  it("does not mention MCP in site-tour.json", () => {
+    expect(JSON.stringify(recordedTour)).not.toMatch(/mcp/i);
+  });
+
+  it("does not mention MCP in tour-brief.md", () => {
+    const brief = readFileSync(join(process.cwd(), "content", "tour-brief.md"), "utf-8");
+    expect(brief).not.toMatch(/mcp/i);
+  });
+});
