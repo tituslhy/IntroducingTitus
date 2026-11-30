@@ -8,6 +8,7 @@
  * drifting out of sync the way "Ten years" / "8+ years" / "Fifty two" did.
  */
 
+import articleThemes from '@/content/article-themes.json'
 import articlesMeta from '@/content/articles-meta.json'
 
 /** When I started building production AI: April 2018, at the Energy Market Authority (ROLES in lib/profile.ts). */
@@ -54,8 +55,13 @@ export function numberToWords(n: number): string {
   return `${ONES[Math.floor(n / 100)]} hundred${rest ? ` and ${numberToWords(rest)}` : ''}`
 }
 
-/** Of the canonical article count, how many are on blockchain topics. */
-export const BLOCKCHAIN_ARTICLE_COUNT = 8
+/**
+ * Of the canonical article count, how many are on blockchain topics: the articles filed under the
+ * Blockchain desk (their first theme in content/article-themes.json), so a new article moves it by itself.
+ */
+export const BLOCKCHAIN_ARTICLE_COUNT: number = Object.values(articleThemes.assignments as Record<string, string[]>).filter(
+  (ids) => ids[0] === 'blockchain',
+).length
 
 /** Short numeral form, e.g. for taglines/metadata: "65 technical articles". */
 export const ARTICLE_COUNT_SHORT = `${ARTICLE_COUNT_NUMBER} technical articles`
