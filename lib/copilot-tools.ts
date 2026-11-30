@@ -9,6 +9,7 @@ import {
   type SearchTrace,
 } from "@/lib/writing-search";
 import type { TraceSpan } from "@/lib/copilot-loop";
+import { mergeByTopic, type TopicArticle } from "@/lib/writing-merge";
 import { articleIdOf, mediumPostId, publishedDate, type PriorCitation } from "@/lib/citation-ledger";
 import { pickSections, type PickInput, type PickOptions, type PickedArticle, type SectionTrace } from "@/lib/section-pick";
 import { SHOW_CARD_PARAMETERS, buildCard, parseShowCardArgs, type ShowCardArgs } from "@/lib/cards";
@@ -299,34 +300,7 @@ export function parseSearchWritingArgs(raw: string): SearchWritingArgs | null {
 type SearchFn = (query: string, options: SearchOptions) => Promise<FoundArticle[]>;
 type PickFn = (article: PickInput, focus: string, options?: PickOptions) => Promise<PickedArticle>;
 
-/** A found article with every topic whose search matched it, in first-match order. */
-export type TopicArticle = FoundArticle & { topics: string[] };
-
-/**
- * Round-robin across topics — 1st of each, then 2nd of each — so no topic's
- * articles crowd another's out. An article matched by several topics appears
- * once, at its first position, listing every topic that matched it.
- */
-export function mergeByTopic(rankings: { topic: string; found: FoundArticle[] }[]): TopicArticle[] {
-  const merged: TopicArticle[] = [];
-  const bySlug = new Map<string, TopicArticle>();
-  const depth = Math.max(0, ...rankings.map((r) => r.found.length));
-  for (let i = 0; i < depth; i++) {
-    for (const { topic, found } of rankings) {
-      const a = found[i];
-      if (!a) continue;
-      const existing = bySlug.get(a.slug);
-      if (existing) {
-        if (!existing.topics.includes(topic)) existing.topics.push(topic);
-        continue;
-      }
-      const entry = { ...a, topics: [topic] };
-      bySlug.set(a.slug, entry);
-      merged.push(entry);
-    }
-  }
-  return merged;
-}
+export { mergeByTopic, type TopicArticle };
 
 function createSearchWritingTool(search: SearchFn, reading: Reading, pick: PickFn): CopilotTool<SearchWritingArgs> {
   // Per reply: the last search's merged ranking, minus the pages already handed over.

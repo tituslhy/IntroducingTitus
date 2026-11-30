@@ -23,7 +23,8 @@ export type Themes = {
   themesReviewed: boolean;
 };
 
-const newestFirst = (x: Article, y: Article) => y.publishedAt.localeCompare(x.publishedAt) || x.title.localeCompare(y.title);
+/** Newest first; ties by title. Also how the MCP server's browse_writing orders a theme (lib/mcp-writing.ts). */
+export const newestFirst = (x: Article, y: Article) => y.publishedAt.localeCompare(x.publishedAt) || x.title.localeCompare(y.title);
 
 const line = (a: Article) => `- ${mediumPostId(a.url) ?? a.slug} ${a.title} (${a.publishedAt.slice(0, 7)}): ${a.summary}`;
 
