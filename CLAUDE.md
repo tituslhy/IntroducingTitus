@@ -183,7 +183,7 @@ Reverse chronological timeline/card layout. Each card:
 
 ### Satellite page — `/colophon` ("How Ask Titus works")
 One satellite page, linked from the drawer ("How this works"), the footer, and the main nav (last item, "Ask Titus").
-The production note for the copilot: same editorial system, ~68ch reading column. Its "How it's tested"
+The production note for the copilot: same editorial system, ~68ch reading column. It also carries "My writing, inside your agent" (`#mcp`): the MCP server is private, so it says to write for a key and gives no URL. Its "How it's tested"
 scorecard reads `content/eval-results.json` (written only by `npm run eval:writing`) and is hidden when that
 file is missing. Never show a number a script didn't produce; never publish the system prompt verbatim.
 
@@ -227,6 +227,15 @@ warm. No emoji, no exclamation points. Two short paragraphs max unless asked, ex
 - Redirect salary/availability/personal questions to email
 
 **Copilot system prompt file:** `prompts/copilot-system-prompt.md` (a template; its `{{TOKENS}}` are filled from `lib/profile.ts`). The fit brief lives beside it in `prompts/copilot-fit-prompt.md`.
+
+### MCP Server (`/api/mcp`)
+My Medium articles over MCP, **private: every call needs an API key** (spec `docs/superpowers/specs/2026-11-30-mcp-writing-server-design.md`, amended 2026-11-30). Titus hands keys to people who ask; the URL goes out with the key, never on a page.
+- **Route:** `app/api/mcp/route.ts`, built with `mcp-handler` 2.x + `@modelcontextprotocol/server` 2.x (both pinned). Streamable HTTP, **stateless** (a handler per request, no sessions); GET and DELETE answer 405 (with a key). Tool schemas use the aliased `zod4` (the app's own `zod` stays 3.25.76: the MCP packages need a Zod with JSON Schema output).
+- **Keys (`lib/mcp-auth.ts`):** env `MCP_API_KEYS`, a comma-separated list of `name=key` pairs (`titus-python=<hex>,alex=<hex>`; make a key with `openssl rand -hex 32`). Names are `[a-z0-9_-]{1,40}`, keys at least 32 characters; a malformed entry is ignored, never a crash. Callers send `Authorization: Bearer <key>`, compared in constant time (sha256 + `timingSafeEqual`, every key checked). **Fails closed:** unset, or no valid entry, refuses every request. The check runs first in `serve()`, before the body is read, for every method (an unkeyed GET is 401, not 405). Refusal: 401, `{"error":"This MCP server is private. Write to tituslhy@gmail.com for a key."}`, `WWW-Authenticate: Bearer realm="titus-writing"`. No OAuth, no resource metadata, and not mcp-handler's `withMcpAuth` (it would invite clients into a sign-in flow we don't have). Add the variable in `.env.local` and in Vercel (Production and Preview); the env is read per request, so a redeploy picks up changes.
+- **Three read-only tools, articles only:** `search_writing` (up to 3 topics, three articles at a time, a `cursor` for the rest), `read_article` (full text, or one section by key), `browse_writing` (themes with their articles). Logic in `lib/mcp-writing.ts`, cursor in `lib/mcp-cursor.ts`. Search is Ask Titus's (`searchMyWriting` + `mergeByTopic`, now in `lib/writing-merge.ts`); following a cursor never calls Jev. No chat, no OpenAI call, nothing but articles.
+- **Limits:** only new searches are limited in the app, 10 a minute and 300 a day per IP (they spend Jev credit, which Ask Titus shares). Everything else is covered by the Vercel Firewall rule on `/api/` (20 requests a minute per IP, shared with every API route). Bodies over 16 KB get 413. No `checkOrigin`, no CORS: MCP clients are servers and desktop apps.
+- **Never log** a presented token or a key, topics, cursors, requested ids, article text or IPs. One line per tool call: `{ event: "mcp_tool", tool, client, ms, results, remaining?, fallback?, limited? }`, where `client` is the key's *name*. A refused call logs exactly `{"event":"mcp_auth_refused"}`. Handler telemetry, `verboseLogs` and `onEvent` stay off for the same reason.
+- **Findable (by design, only here):** the colophon section "My writing, inside your agent" (`id="mcp"`: private, write for a key, the tools, no URL) and the MCP server boxed on the colophon's "Anatomy of a reply" diagram. No masthead line, no tour clause, no `/llms.txt` mention.
 
 ---
 

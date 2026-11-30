@@ -935,11 +935,16 @@ describe("TryIt playback", () => {
   });
 
   it("shows what each box measured in place of its explanation, once it has run", () => {
-    renderTryIt();
+    const { container } = renderTryIt();
     playTo(1500);
 
     expect(screen.getAllByText("round 1 · 0.90s")).toHaveLength(2);
-    expect(screen.getAllByText("noul × 65")).toHaveLength(2); // the filter has not finished yet
+    // Four, not two: the reply flow's filter in each SVG has not finished yet, and the MCP frame's
+    // own idle copy of the filter box adds one per SVG.
+    const filterSubs = Array.from(container.querySelectorAll("text")).filter((t) => t.textContent === "noul × 65");
+    expect(filterSubs).toHaveLength(4);
+    expect(filterSubs.filter((t) => t.closest('g[data-k="mcp"]'))).toHaveLength(2);
+    expect(filterSubs.filter((t) => t.closest('g[data-k="filter"]'))).toHaveLength(2);
   });
 
   it("shows the measures as the boxes finish, and the totals at the end", () => {

@@ -22,18 +22,21 @@
     "@a2ui/react": "0.16.1",
     "@a2ui/web_core": "0.16.1",
     "@huggingface/transformers": "4.3.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@typesafe-ai/sdk": "0.7.0",
     "baseline-browser-mapping": "^2.11.34",
     "caniuse-lite": "^1.0.30001820",
     "kokoro-js": "^1.2.1",
     "langsmith": "^0.6.3",
+    "mcp-handler": "2.4.0",
     "next": "^16.4.6",
     "openai": "^6.37.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "zod": "3.25.76"
+    "zod": "3.25.76",
+    "zod4": "npm:zod@^4.6.7"
   },
   "devDependencies": {
     "@mixmark-io/domino": "2.2.0",

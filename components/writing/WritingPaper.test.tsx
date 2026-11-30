@@ -713,6 +713,22 @@ describe('a pick from Ask Titus (?read=)', () => {
     expect(screen.getByRole('button', { name: /^2026/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Headline one')
   })
+
+  it('has no link to the colophon MCP section, in the masthead with or without a pick', () => {
+    const assertNoMcpLink = () => {
+      expect(screen.queryByText(/On the wire/)).toBeNull()
+      expect(screen.queryByText(/plug this paper into your agent/)).toBeNull()
+      expect(screen.queryByRole('link', { name: /plug this paper into your agent/ })).toBeNull()
+      expect(document.querySelector('a[href="/colophon#mcp"]')).toBeNull()
+    }
+    const { unmount } = renderPaper({ stories: PICKABLE })
+    assertNoMcpLink()
+    unmount()
+    mockSearch = `read=${FIVE},${TWO}`
+    renderPaper({ stories: PICKABLE })
+    expect(screen.getByText('A special edition, picked by Ask Titus')).toBeInTheDocument()
+    assertNoMcpLink()
+  })
 });
 
 describe('pickSummary', () => {
