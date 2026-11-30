@@ -223,9 +223,16 @@ Steps:
      - "[Practice] " in front on practice runs;
      - `--draft` plus a "Tests or build failed: <run link>" line at the top of the body when step 4 failed.
   7. `if: failure()`: create or comment on the open `articles-sync` issue, in the same way as `link-check.yml`. Include the run link and say that nothing was added.
-     - When the sync failed because OpenAI refused for money (HTTP 429 with code `insufficient_quota`, or a budget-exceeded error), the sync script prints the line `OPENAI_BUDGET_EXHAUSTED`.
-     - When it sees that line, the issue says: "The OpenAI budget for the articles key is used up. Raise its cap in the OpenAI dashboard or wait for next month. Nothing was added; the next run retries."
-     - The unit-test-writer adds a test: a drafter that rejects with an `insufficient_quota` error makes the CLI print that line.
+- [ ] **A used-up OpenAI budget is handled quietly, not as a failure.** Titus asked for this on 2026-11-30.
+  - **The sync script:** when a drafting call is refused for money (HTTP 429 with code `insufficient_quota`, or a billing or budget-limit error), it catches the error. It writes nothing, prints `OpenAI budget for the articles key is used up; nothing added, will retry next run.`, writes `budget_exhausted` to the file given by a new `--status <path>` flag, and **exits 0**. Every other drafting error still exits 1.
+  - **The workflow** passes `--status "$RUNNER_TEMP/sync-status"`.
+    - **On `budget_exhausted`:** if no open issue labelled `articles-budget` exists, open one: "The OpenAI budget for the articles key is used up. Raise its cap in the OpenAI dashboard, or wait for next month. Nothing was added, and each daily run retries quietly." If one is already open, do nothing, so there are no daily comments. The run stays green, and no PR is opened.
+    - **On any successful sync** (something added, or nothing new): close any open `articles-budget` issue, with the comment "The budget is back; the sync is running again."
+    - Create the label with `gh label create articles-budget --force`.
+  - **Tests** (unit-test-writer):
+    - A drafter rejecting with an `insufficient_quota` error makes the CLI exit 0, write `budget_exhausted`, and leave `content/` untouched.
+    - A drafter rejecting with any other error still exits 1.
+    - The workflow test asserts that the `articles-budget` issue step is guarded by the status file and not by `failure()`.
 - [ ] Put a header comment on the workflow, matching the style of `link-check.yml`: what it does, what the secret is, and how to do a practice run.
 - [ ] `__tests__/issue-agent-workflow.test.ts` shows how this repo tests a workflow file. Ask the unit-test-writer for `__tests__/articles-sync-workflow.test.ts`, asserting that:
   - there is no `${{ inputs` inside any `run:`;
