@@ -1,4 +1,7 @@
-import asyncio, json, os
+import asyncio
+import json
+import os
+
 from dotenv import dotenv_values
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
@@ -9,7 +12,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 #   MCP_KEY  ->  the first key of MCP_API_KEYS in .env.local ("name=key,...": the bare key, no name)
 env = dotenv_values(".env.local")
 URL = os.environ.get("MCP_URL") or env.get("MCP_URL") or "http://localhost:3000/api/mcp"
-KEY = os.environ.get("MCP_KEY") or env["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
+KEY = os.environ.get("MCP_KEY") or env.get("MCP_KEY") or env["MCP_API_KEYS"].split(",")[0].split("=", 1)[1]
 
 transport = StreamableHttpTransport(URL, auth=KEY)  # FastMCP adds "Bearer " itself
 
@@ -29,7 +32,7 @@ async def main():
 
         # one article in full, or one section of it (keys are in each article's "sections")
         art = await client.call_tool("read_article", {"id": page["articles"][0]["id"]})
-        print(json.loads(art.content[0].text)["body"][:300])
+        print(json.loads(art.content[0].text)["body"])
 
 
 if __name__ == "__main__":

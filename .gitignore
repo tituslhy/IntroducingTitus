@@ -1,4 +1,5 @@
 **.venv/
+**__pycache__/
 
 design_handoff_personal_site/*
 !design_handoff_personal_site/README.md
