@@ -200,7 +200,7 @@ export default function WritingPaper({ stories, desks, editions, folio, featured
             <AskPill ask={{ label: 'what to read first', question: 'Which of your articles should I read first?' }} text="Ask what to read first" />
             <p className="m-0 mt-2.5 text-[11.5px] leading-[1.5] max-[960px]:text-left">
               <Link href={`${COLOPHON_PATH}#mcp`} className="text-amber underline underline-offset-2">
-                On the wire: plug this paper into your agent →
+                On the wire: plug this paper into your <span className="whitespace-nowrap">agent →</span>
               </Link>
             </p>
           </div>
