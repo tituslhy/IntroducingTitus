@@ -1,0 +1,19 @@
+# TEMPORARY spike (Task 1): can GitHub's runners read the Medium feed? Task 6 replaces this file.
+name: Articles sync (spike)
+
+on:
+  push:
+    branches: [feat/articles-sync]
+
+permissions:
+  contents: read
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the feed
+        run: |
+          curl -sS -A "IntroducingTitus articles sync (+https://introducing-titus.vercel.app)" -o feed.xml -w '%{http_code} %{size_download}\n' https://medium.com/feed/@tituslhy
+          grep -c '<item>' feed.xml
