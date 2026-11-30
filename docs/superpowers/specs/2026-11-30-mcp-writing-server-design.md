@@ -1,3 +1,5 @@
+> **2026-11-30: private by key; see CLAUDE.md.**
+
 # MCP server: my writing, in your agent
 
 Date: 2026-11-30. Status: approved in conversation by Titus 2026-11-30; this doc written from that conversation.
