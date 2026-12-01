@@ -1925,32 +1925,32 @@
     }
   },
   "your-ai-agent-needs-a-bouncer-f115d5ddac55": {
-    "summary": "The article experiments with using Jev, a fast decision model, to classify messy user queries and route them through a multi-agent workflow for clarification, decomposition, or rewriting.",
+    "summary": "The article tests using Jev, a fast decision model, to classify messy user queries and route them to appropriate workflows in a multi-agent system, comparing results with an LLM baseline.",
     "keywords": [
       "jev",
       "query classification",
       "multi-agent systems",
-      "model routing",
-      "agent orchestration"
+      "agent routing",
+      "tool calling"
     ],
     "reviewed": true,
     "sections": {
-      "(intro)": "This section contains only a divider and introduces no technical content.",
-      "Catching Jev-er: Teaching a multi-agent system to triage messy questions.": "Introduces Jev as a decision model that scores predefined answer choices instead of generating free-form text.",
-      "Why the hype?": "Reports Jev’s claimed classification accuracy, low cost, and speed as reasons to consider it for classification and tool selection.",
-      "End of story?": "Distinguishes fast System One decisions from deliberate System Two reasoning and explains why Jev should route agent tasks, not replace a supervisor.",
-      "Important Fineprint": "Describes Jev’s context limits, reduced performance in long-context mode, open and closed alternatives, and a possible shift toward specialized decision models.",
-      "How should you use Jev then?": "Discusses Jev integrations and recipes, then proposes testing it at low-reasoning decision points in a custom multi-agent system.",
-      "The idea": "Proposes a hierarchical system with a supervisor, forex specialist, and web-search specialist, using Jev to triage incoming questions.",
-      "The tools": "Defines a forex-rate tool backed by Frankfurter’s API and a web-search tool configured with Tavily.",
-      "Jev as the bouncer": "Implements LangChain middleware that classifies incoming queries and routes confident classifications to query-enrichment handlers.",
-      "Now for the query classification method": "Uses Jev’s Choice primitive to classify queries as decomposable, direct, enrichable, or needing clarification.",
-      "Taking it out for a spin": "Demonstrates Jev classifying a request for exchange rates and central-bank news as decomposable with full confidence.",
-      "Assembling the multi-agent system": "Wraps forex and web-search agents as supervisor tasks, then creates a supervisor with query middleware and persistent state.",
-      "It’s what our traces tell us that’s interesting": "Examines execution traces showing parallel specialist calls and adaptive supervisor orchestration, explaining why Jev cannot replace the supervisor.",
-      "How did the Jev-ed agents do for other question types?": "Tests direct, poorly worded, and nonsensical queries; low classification confidence leaves an enrichable query unchanged for the supervisor.",
-      "How did the baseline do?": "Compares baseline and Jev-enriched execution, reporting a nearly twelvefold speedup on one multipart task and proposing query decomposition as a cause.",
-      "Final thoughts": "Concludes that lightweight classifiers can handle specific agent decisions, while noting the experiment is small and needs more rigorous evaluation."
+      "(intro)": "This section contains no substantive article text.",
+      "Catching Jev-er: Teaching a multi-agent system to triage messy questions.": "Jev is introduced as a decision model that scores predefined choices rather than generating free-form text.",
+      "Why the hype?": "Jev offers fast, low-cost classification that may replace LLMs for some classification and tool-calling tasks.",
+      "End of story?": "The section contrasts fast System One decisions with System Two reasoning and explains why Jev should not replace an agent supervisor.",
+      "Important Fineprint": "The section covers Jev’s context limits, related decision models, and the emergence of a race for fast, narrow decisions.",
+      "How should you use Jev then?": "Jev can support tasks such as reranking and routing, but its reliability and reasoning requirements should guide where it is used.",
+      "The idea": "The experiment uses Jev to triage user queries in a hierarchical system with a supervisor, forex specialist, and search specialist.",
+      "The tools": "The system’s specialists use a Frankfurter API tool for exchange rates and Tavily for web searches.",
+      "Jev as the bouncer": "A LangChain middleware hook classifies incoming queries and dispatches high-confidence decisions to enrichment, decomposition, or clarification handlers.",
+      "Now for the query classification method": "The classifier uses Jev’s Choice primitive to select among query actions and return confidence scores.",
+      "Taking it out for a spin": "A sample request containing exchange-rate and monetary-policy questions is classified as decomposable with full confidence.",
+      "Assembling the multi-agent system": "Subagents are exposed to a supervisor through middleware, while query enrichment and checkpointing are configured for the agent.",
+      "It’s what our traces tell us that’s interesting": "Execution traces show Jev triggers query decomposition while the supervisor retains specialist selection, synthesis, and adaptive orchestration.",
+      "How did the Jev-ed agents do for other question types?": "Tests show the system handles direct, poorly worded, and nonsensical queries, while low-confidence enrichment leaves a query unchanged.",
+      "How did the baseline do?": "The baseline is compared with Jev-powered enrichment, which greatly reduces multipart-query execution time; the author attributes gains to clearer task distribution.",
+      "Final thoughts": "The experiment suggests using lightweight classifiers for selected agent decisions, while noting limited evidence and the need for more rigorous testing."
     }
   }
 }
