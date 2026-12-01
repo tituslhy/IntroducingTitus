@@ -1,12 +1,14 @@
 # Drawer plans
 
-Plans for **Ask Titus**, the copilot drawer on every page. Each plan is built one step at a time ("implement drawer
-plan `<file>`"); this page says where each one stands. Last updated 2026-11-30.
+Plans for **Ask Titus**, the copilot drawer on every page, and for what grew out of it. Each plan is built one step at
+a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-01.
 
 | Plan | What it's for | Status |
 |---|---|---|
 | [1. Ask Titus becomes a small agent](1.%20ask-titus-agent.md) | A tool loop, answers from my Medium articles, the "How Ask Titus works" page | ✅ Done |
 | [2. Ask Titus beyond text](2.%20ask-titus-beyond-text.md) | Cards in replies, the microphone, voice out (images not pursued) | ✅ Done |
+| [3. My writing, inside your agent](3.%20my-writing-in-your-agent.md) | My articles as a private MCP server for other people's agents, with smoke tests and a Python client | ✅ Done |
+| 4. Articles that update themselves | A daily GitHub Action drafts each new Medium post into a PR for me to review | ✅ Done |
 
 ---
 
@@ -68,6 +70,64 @@ generator's last layers in full precision.
 
 ---
 
+## Plan 3: my writing, inside your agent · ✅ done
+
+Picked from a fresh round of ideas on 2026-11-30 (the rest are below, under "Ideas for the next round"). Opus wrote
+the spec and plan, a separate Sonnet session built it, and Opus reviewed it before I merged.
+
+| Part | What | Status |
+|---|---|---|
+| Server | `/api/mcp` with three read-only tools over my articles: `search_writing` (three at a time, a cursor for more), `read_article`, `browse_writing`. Same Jev search as Ask Titus; no chat, no OpenAI call | ✅ Shipped (PR #32) |
+| Private by key | Every call needs a key from `MCP_API_KEYS`; no key, no access. Visitors use Ask Titus instead | ✅ Shipped (PR #32) |
+| Where it's mentioned | Only the colophon section "My writing, inside your agent" (write to me for a key) and the MCP box on its diagram | ✅ Shipped (PR #32) |
+| Smoke tests | `scripts/mcp-smoke-local.sh` and `scripts/mcp-smoke-remote.sh` | ✅ Shipped (PR #32) |
+| Python client | `python/main.py` (FastMCP): lists tools, searches, pages, reads an article | ✅ Shipped (PRs #33, #34) |
+
+Why private: it was designed public, but every search spends Jev credit shared with Ask Titus, and a script hammering
+it could break Ask Titus's search. The full story, the safety limits and what's logged are in the plan file.
+
+---
+
+## Plan 4: articles that update themselves · ✅ done
+
+The first idea from the 2026-11-30 list. A Sonnet session built it, and Opus reviewed it before I merged (PR #35,
+2026-12-01).
+
+- **What it does:** `.github/workflows/articles-sync.yml` runs every morning at 08:17 Singapore time. It reads my
+  Medium feed, and if a post is new it drafts the summary, keywords, section notes and desk with `gpt-6-luna` (the
+  same prompts as `npm run articles:build`). Then it opens a "New article: …" PR. Merging that PR is my review, and
+  the post then shows up everywhere: Ask Titus, Writing, the article count, `/llms.txt` and the MCP server.
+- **What happens when something goes wrong:**
+  - **Tests or the build fail:** the PR opens as a draft.
+  - **Any other error:** it opens an `articles-sync` issue, and the next good run closes it.
+  - **The OpenAI budget runs out:** it opens one `articles-budget` issue and the run stays green.
+  - **I close a PR without merging it:** the post is drafted again the next day.
+- **Renamed posts:** feed posts are matched to the export by Medium post id, so a post my editor renames isn't added
+  twice.
+- **Cost and traces:** it has its own OpenAI key in a project capped at USD 2. One article costs about USD 0.001.
+  Each article gets a LangSmith trace in `personal-website`.
+- **Practice run:** Actions → "Articles sync" → Run workflow, with `pretend_new` set to an existing slug. This opens a
+  "[Practice]" PR. The first one was green on 2026-12-01.
+
+---
+
+## Ideas for the next round
+
+The rest of the 2026-11-30 list, not started. Each needs its own brainstorm first.
+
+1. **Know who comes.** Vercel Web Analytics (no cookies, so the privacy line stays true): did that LinkedIn post send
+   anyone?
+2. **A field guide: "When I'd pick what."** LangGraph vs LlamaIndex vs CrewAI, LoRA vs RAFT vs GRPO: short verdicts,
+   each linked to the article where I earned it. Drafted from my writing, published only after I approve it.
+3. **Open-source Ask Titus as a starter kit.** The tool loop, evals, in-browser voice and A2UI cards as a template
+   other engineers can fork, plus a Medium post on how it's built. Shipped "as is, no support".
+4. **A public quality bar on the colophon.** Lighthouse, accessibility and load-time scores from a scheduled job,
+   beside the eval scorecard. Never a number a script didn't produce.
+5. **Open-source credits that update themselves.** My merged PRs pulled from GitHub on a schedule, one line each on
+   what it fixed.
+
+---
+
 ## Open questions
 
 None left in these plans. Answered: cards only when they help, at most one per reply; the mic puts words in the box
@@ -75,6 +135,11 @@ rather than sending them; voice out is Kokoro (`am_puck`), spoken back only to s
 no images.
 
 ## Also open, outside these plans
+
+- **The library tree fills up in about a year.** Ask Titus's index of every article (`renderWritingTree`) has a cap,
+  `TREE_MAX_CHARS` (32,000). On 2026-12-01 it was 21,128 for 65 articles, about 325 per article: room for about 33
+  more. Once it's full, the daily articles sync opens an issue instead of a PR. Decide then: raise the cap, or shorten
+  the summaries.
 
 - **The computer vision eval question** ("Have you worked on computer vision use cases?"): on the 26 Nov run the reply
   cited the right article but didn't name Illumina or SMU. The checker was loosened the next day ("SMU", "MITB" or
