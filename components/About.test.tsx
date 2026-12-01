@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { TOOLS, toolMatcher } from "@/lib/about";
 import { pageFolio } from "@/lib/profile";
+import { ARTICLE_COUNT_NUMBER, numberToWords } from "@/lib/content";
 import About, { DRIVES, toolArticleCounts } from "./About";
 
 // A small, known corpus so the article counts are deterministic.
@@ -112,7 +113,9 @@ describe("About: what drives me", () => {
 
   it("uses the article count word in the second driver", () => {
     render(<About />);
-    expect(screen.getByText(/sixty.five articles because future-me will forget/i)).toBeInTheDocument();
+    // The word form of the live count, with each space matching any single character (e.g. "sixty-five" or "sixty five").
+    const countWord = numberToWords(ARTICLE_COUNT_NUMBER).replace(/ /g, ".");
+    expect(screen.getByText(new RegExp(`${countWord} articles because future-me will forget`, "i"))).toBeInTheDocument();
   });
 });
 

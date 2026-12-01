@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "jest",
     "articles:build": "node --env-file-if-exists=.env.local --import tsx scripts/build-articles.ts",
+    "articles:sync": "node --env-file-if-exists=.env.local --import tsx scripts/sync-articles.ts",
     "eval:writing": "node --env-file-if-exists=.env.local --import tsx scripts/eval-writing.ts",
     "colophon:record": "node --env-file-if-exists=.env.local --import tsx scripts/record-colophon.ts",
     "tour:record": "node --env-file-if-exists=.env.local --import tsx scripts/record-tour.ts",

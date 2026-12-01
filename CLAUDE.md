@@ -212,7 +212,7 @@ drawer that opens upward). Visual shell follows the README; backend is unchanged
 - Model: `gpt-6-luna`
 - Tools (hand-written loop in `lib/copilot-loop.ts`, ≤4 rounds, no agent framework):
   `show_on_page` and `search_writing` (my Medium articles via Jev, cited as `[n]`).
-  No web search. Corpus: `npm run articles:build` from `resources/medium-export.zip`.
+  No web search. Corpus: `npm run articles:build` from `resources/medium-export.zip` (the full refresh); new posts arrive daily as a PR from `articles-sync.yml`, and merging it approves the drafted notes.
 - System prompt: see `prompts/copilot-system-prompt.md`
 - Medium profile URL passed as context: https://medium.com/@tituslhy
 

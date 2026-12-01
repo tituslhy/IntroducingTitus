@@ -1,5 +1,6 @@
 import articlesMeta from "@/content/articles-meta.json";
-import { ARTICLE_COUNT_NUMBER, ARTICLE_COUNT_WORD, CAREER_START, YEARS_EXPERIENCE, YEARS_EXPERIENCE_NUMBER, numberToWords, yearsSince } from "./content";
+import articleThemes from "@/content/article-themes.json";
+import { ARTICLE_COUNT_NUMBER, ARTICLE_COUNT_WORD, BLOCKCHAIN_ARTICLE_COUNT, CAREER_START, YEARS_EXPERIENCE, YEARS_EXPERIENCE_NUMBER, numberToWords, yearsSince } from "./content";
 
 describe("numberToWords", () => {
   it.each([
@@ -100,5 +101,60 @@ describe("yearsSince", () => {
 
   it("uses the current date when no date is given", () => {
     expect(yearsSince(START)).toBe(yearsSince(START, new Date()));
+  });
+});
+
+describe("blockchain article count", () => {
+  const ARTICLES_PATH = "@/content/article-themes.json";
+  type Assignments = Record<string, string[]>;
+
+  // Re-loads lib/content with a mocked article-themes.json, so the constant is recomputed from the mocked data.
+  function countWithAssignments(mutate: (assignments: Assignments) => void): number {
+    const copy = JSON.parse(JSON.stringify(articleThemes)) as { assignments: Assignments };
+    mutate(copy.assignments);
+    let count = Number.NaN;
+    jest.isolateModules(() => {
+      jest.doMock(ARTICLES_PATH, () => copy);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- isolateModules needs a synchronous load
+      count = require("@/lib/content").BLOCKCHAIN_ARTICLE_COUNT;
+    });
+    return count;
+  }
+
+  afterEach(() => {
+    jest.dontMock(ARTICLES_PATH);
+    jest.resetModules();
+  });
+
+  it("matches the count computed from content/article-themes.json (not a number typed here, so a new article cannot break it)", () => {
+    const computed = Object.values(articleThemes.assignments as Assignments).filter((ids) => ids[0] === "blockchain").length;
+    expect(BLOCKCHAIN_ARTICLE_COUNT).toBe(computed);
+  });
+
+  it("follows the data: a new blockchain-first article raises the count by one", () => {
+    const real = Object.values(articleThemes.assignments as Assignments).filter((ids) => ids[0] === "blockchain").length;
+    const count = countWithAssignments((a) => {
+      a["some-new-post-abc123"] = ["blockchain"];
+    });
+    expect(count).toBe(real + 1);
+  });
+
+  it("follows the data: reassigning a blockchain-first article away lowers the count by one", () => {
+    const real = Object.values(articleThemes.assignments as Assignments).filter((ids) => ids[0] === "blockchain").length;
+    let moved = "";
+    const count = countWithAssignments((a) => {
+      moved = Object.keys(a).find((slug) => a[slug][0] === "blockchain") ?? "";
+      expect(moved).not.toBe("");
+      a[moved] = ["agent-patterns"];
+    });
+    expect(count).toBe(real - 1);
+  });
+
+  it("does not count an article where blockchain is only the second theme", () => {
+    const real = Object.values(articleThemes.assignments as Assignments).filter((ids) => ids[0] === "blockchain").length;
+    const count = countWithAssignments((a) => {
+      a["some-second-post-xyz789"] = ["agent-patterns", "blockchain"];
+    });
+    expect(count).toBe(real);
   });
 });
