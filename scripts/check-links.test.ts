@@ -238,6 +238,55 @@ describe("checkUrl", () => {
     fetchMock.mockResolvedValueOnce(response(301));
     await expect(checkUrl(URL_)).resolves.toMatchObject({ verdict: "ok", status: 301 });
   });
+
+  it("is unsure, not dead, when a YouTube link answers neither HEAD nor GET", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("socket hang up")).mockRejectedValueOnce(new Error("socket hang up"));
+    await expect(checkUrl("https://www.youtube.com/watch?v=uLtMD3J4U40")).resolves.toEqual({
+      url: "https://www.youtube.com/watch?v=uLtMD3J4U40",
+      verdict: "unsure",
+      status: null,
+      detail: "www.youtube.com didn't answer the checker",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("is unsure for youtu.be when neither HEAD nor GET is answered", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("socket hang up")).mockRejectedValueOnce(new Error("socket hang up"));
+    await expect(checkUrl("https://youtu.be/SvFH6uKAyfE")).resolves.toEqual({
+      url: "https://youtu.be/SvFH6uKAyfE",
+      verdict: "unsure",
+      status: null,
+      detail: "youtu.be didn't answer the checker",
+    });
+  });
+
+  it("is unsure for a bare youtube.com host that answers neither request", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("socket hang up")).mockRejectedValueOnce(new Error("socket hang up"));
+    await expect(checkUrl("https://youtube.com/watch?v=x")).resolves.toMatchObject({ verdict: "unsure", status: null });
+  });
+
+  it.each([
+    ["notyoutube.com", "https://notyoutube.com/x"],
+    ["youtube.com.evil.example", "https://youtube.com.evil.example/x"],
+  ])("stays dead for a lookalike host (%s) that answers neither request", async (_label, url) => {
+    fetchMock.mockRejectedValueOnce(new Error("getaddrinfo ENOTFOUND")).mockRejectedValueOnce(new Error("getaddrinfo ENOTFOUND"));
+    await expect(checkUrl(url)).resolves.toEqual({
+      url,
+      verdict: "dead",
+      status: null,
+      detail: "getaddrinfo ENOTFOUND",
+    });
+  });
+
+  it("is dead, with status 404, for a YouTube link that HEAD and GET both say is gone", async () => {
+    fetchMock.mockResolvedValueOnce(response(404)).mockResolvedValueOnce(response(404));
+    await expect(checkUrl("https://www.youtube.com/watch?v=uLtMD3J4U40")).resolves.toEqual({
+      url: "https://www.youtube.com/watch?v=uLtMD3J4U40",
+      verdict: "dead",
+      status: 404,
+      detail: "",
+    });
+  });
 });
 
 describe("report", () => {
@@ -315,5 +364,19 @@ describe("report", () => {
     const text = report([dead("https://gone.example/"), unsure("https://blocked.example/")]);
     const couldnt = text.slice(text.indexOf("## Couldn't check"));
     expect(couldnt).not.toContain("gone.example");
+  });
+
+  it("shows a YouTube link that never answered as 'no answer', under the new heading, and does not count it as dead", () => {
+    const silent: Result = {
+      url: "https://youtu.be/SvFH6uKAyfE",
+      verdict: "unsure",
+      status: null,
+      detail: "youtu.be didn't answer the checker",
+    };
+    const text = report([ok("https://a.example/"), silent]);
+    expect(text.split("\n")[0]).toBe("Checked 2 outside links: 1 fine, 0 dead, 1 couldn't check.");
+    expect(text).not.toContain("## Dead");
+    expect(text).toContain("## Couldn't check (the site refused or didn't answer; open them by hand if in doubt)");
+    expect(text).toContain("- https://youtu.be/SvFH6uKAyfE (no answer: youtu.be didn't answer the checker)");
   });
 });
