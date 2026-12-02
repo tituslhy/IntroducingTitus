@@ -1,8 +1,8 @@
 /**
  * Checks every outside link the site shows: the data in lib/ (roles, projects, open source, tools, articles)
  * plus the few links written straight into components. A link that's gone (404/410, or a host that doesn't
- * answer) is dead and fails the run; a site that refuses checkers (401/403/429, LinkedIn's 999, a 5xx) is
- * listed as "couldn't check" and doesn't. Run weekly by .github/workflows/link-check.yml.
+ * answer) is dead and fails the run; a site that refuses checkers (401/403/429, LinkedIn's 999, a 5xx), or
+ * YouTube not answering at all, is listed as "couldn't check" and doesn't. Run weekly by .github/workflows/link-check.yml.
  *
  *   npm run links:check                      # report to the terminal
  *   npm run links:check -- --report out.md   # also write a Markdown report (the workflow files it as an issue)
@@ -16,7 +16,12 @@ export type Result = { url: string; verdict: Verdict; status: number | null; det
 
 /** Hosts that aren't worth checking: this site itself, and bases that only make sense with a path appended. */
 const SKIP = [/^https?:\/\/introducing-titus\.vercel\.app/, /^https?:\/\/localhost/, /\/embed\/?$/, /^https?:\/\/img\.youtube\.com\/vi\/?$/];
-const URL_PATTERN = /https?:\/\/[A-Za-z0-9._~:/?#@!$&*+,;=%()-]+/g;
+/**
+ * Hosts that sometimes don't answer GitHub's runners at all, though the page is there (YouTube did on 2 Dec 2026,
+ * five days after a clean run). For these, no answer is "couldn't check", not dead; a 404 still is dead.
+ */
+const SOMETIMES_SILENT = /(^|\.)(youtube\.com|youtu\.be)$/;
+const URL_PATTERN =/https?:\/\/[A-Za-z0-9._~:/?#@!$&*+,;=%()-]+/g;
 const TIMEOUT_MS = 15_000;
 const CONCURRENCY = 6;
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; introducing-titus-link-check)", Accept: "text/html,*/*" };
@@ -73,6 +78,8 @@ export async function checkUrl(url: string): Promise<Result> {
       const status = await request(url, "GET");
       return { url, verdict: classify(status), status, detail: "" };
     } catch {
+      const host = new URL(url).hostname;
+      if (SOMETIMES_SILENT.test(host)) return { url, verdict: "unsure", status: null, detail: `${host} didn't answer the checker` };
       return { url, verdict: "dead", status: null, detail: err instanceof Error ? err.message : String(err) };
     }
   }
@@ -105,7 +112,7 @@ export function report(results: Result[]): string {
   return [
     `Checked ${results.length} outside links: ${results.length - dead.length - unsure.length} fine, ${dead.length} dead, ${unsure.length} couldn't check.`,
     ...(dead.length ? ["", "## Dead", ...dead.map(line)] : []),
-    ...(unsure.length ? ["", "## Couldn't check (the site refused; open them by hand if in doubt)", ...unsureLines] : []),
+    ...(unsure.length ? ["", "## Couldn't check (the site refused or didn't answer; open them by hand if in doubt)", ...unsureLines] : []),
   ].join("\n");
 }
 
