@@ -1735,6 +1735,32 @@
       "🧩 Closing Thoughts": "Discusses Nacos’s tradeoffs and the MCP router’s retrieval-based tool routing, including possible limits for complex use cases."
     }
   },
+  "two-banks-two-blockchains-one-secret-97a23c667bfd": {
+    "summary": "Explains how hash time-locked contracts use shared secrets and staggered deadlines to coordinate cross-chain stablecoin swaps, with a Python implementation.",
+    "keywords": [
+      "hash time-locked contracts",
+      "cross-chain swaps",
+      "stablecoins",
+      "atomic settlement",
+      "sha-256",
+      "smart contracts"
+    ],
+    "reviewed": true,
+    "sections": {
+      "(intro)": "This section contains only a divider and introduces no technical content.",
+      "How hash time-locked contracts make cross-chain stablecoin swaps possible": "The article introduces HTLCs as a way for institutions to swap stablecoins across independent blockchains without trusting either party to send first.",
+      "The idea of an escrow": "An HTLC replaces a trusted escrow intermediary with code that enforces release conditions on each blockchain.",
+      "A lock that opens with a secret, and a deadline": "Each escrow requires a secret matching a published hash to claim funds and refunds the sender after a deadline.",
+      "How the swap happens": "The banks lock funds against one hash; claiming on one chain reveals the secret needed to claim on the other.",
+      "Questions you might have": "This section introduces questions about how HTLC swaps protect funds and coordinate claims.",
+      "1\\. Why not just tell Mary Bank the secret early?": "Keeping the secret private prevents Mary Bank from claiming Titus Bank’s tokens before locking its own funds.",
+      "2\\. Once the secret is public, can’t anyone claim?": "Claims pay only the predetermined receiver, secrets must not be reused, and the secret-setting party needs a longer deadline.",
+      "Building it out": "The implementation adds token-ledger methods to debit escrowed funds, record HTLC locks, and credit claims or refunds.",
+      "Taking it out for a spin": "The example configures independent chains, networks, stablecoin ledgers, and HTLC managers before starting a token swap.",
+      "And if it all goes wrong, nobody loses": "If a swap is abandoned without revealing its secret, staggered deadlines let each bank refund its locked tokens.",
+      "Concluding Thoughts": "HTLCs enable trust-minimized swaps across independent chains but require monitoring and timing assumptions, and are slower than bridge-based transfers."
+    }
+  },
   "understanding-blockchains-from-scratch-f14c454af32f": {
     "summary": "Builds a toy Python blockchain with SHA-256 hash chaining and proof-of-work mining to show how tampering is detected and competing transaction histories are resolved.",
     "keywords": [

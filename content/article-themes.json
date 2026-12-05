@@ -238,6 +238,9 @@
       "agent-applications",
       "agent-patterns"
     ],
+    "two-banks-two-blockchains-one-secret-97a23c667bfd": [
+      "blockchain"
+    ],
     "understanding-blockchains-from-scratch-f14c454af32f": [
       "blockchain"
     ],
@@ -321,6 +324,7 @@
     "text-to-sql-just-got-easier-meet-vanna-ai-your-rag-powered-sql-sidekick-e781c3ffb2c5": true,
     "think-your-rag-app-is-safe-giskard-might-prove-you-wrong-6c88b08c5f7a": true,
     "towards-general-discoverability-introducing-nacos-registry-60fa2e1a8731": true,
+    "two-banks-two-blockchains-one-secret-97a23c667bfd": true,
     "understanding-blockchains-from-scratch-f14c454af32f": true,
     "video-killed-the-radio-star-a-use-case-for-multimodal-rag-cdb7d5ff3062": true,
     "would-you-like-an-agent-with-that-introducing-the-deep-agents-sdk-c4e0670440ea": true,
