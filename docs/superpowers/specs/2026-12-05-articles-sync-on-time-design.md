@@ -1,6 +1,6 @@
 # Articles sync, on time
 
-Date: 2026-12-05. Status: draft for Titus's approval. A short design; it extends
+Date: 2026-12-05. Status: approved by Titus in conversation 2026-12-05. A short design; it extends
 `2026-11-30-articles-sync-design.md`.
 
 ## Why
