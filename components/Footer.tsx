@@ -47,9 +47,10 @@ function IconMail() {
   )
 }
 
-// Icons grow at the desktop breakpoint (min-[880px]); the CSS size overrides the width/height attributes.
-const footerIconClass = 'h-[15px] w-[15px] min-[880px]:h-[19px] min-[880px]:w-[19px]'
-const footerCoffeeIconClass = 'h-[22px] w-[22px] min-[880px]:h-[27px] min-[880px]:w-[27px]'
+// Icons grow at the desktop breakpoint (min-[880px]) to the height of the brand block
+// ("Titus Lim" 28px + 4px gap + mono title ~16px ≈ 48px); the CSS size overrides the width/height attributes.
+const footerIconClass = 'h-[15px] w-[15px] min-[880px]:h-[48px] min-[880px]:w-[48px]'
+const footerCoffeeIconClass = 'h-[22px] w-[22px] min-[880px]:h-[48px] min-[880px]:w-[48px]'
 
 const socialLinkClass =
   'tap inline-flex items-center gap-[7px] px-2.5 py-1.5 transition-colors hover:text-amber'
