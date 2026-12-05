@@ -29,8 +29,10 @@ workflow. The workflow itself doesn't change.
   "Asia/Singapore", "function": <the route's build output path> }`. Vercel's free plan starts it within 15 minutes
   (jitter is always 15 there), so by 08:32.
 - **Function.** A new route, `app/api/articles-sync/route.ts`, `export const POST = handleSchedule(...)` from
-  `@vercel/schedules` (a new dependency). It has the `schedule/v1beta` trigger and no other. `handleSchedule` answers
-  400 to anything that isn't a schedule run, so the public URL Next.js gives the route can't start anything.
+  `@vercel/schedules` (a new dependency). It has the `schedule/v1beta` trigger and no other. Vercel takes the route
+  out of public routing: on the preview, `/api/articles-sync` answers 404 while the POST-only `/api/fit` answers 405
+  (checked 2026-12-05). `handleSchedule` only checks the shape of the scheduler's CloudEvent headers (400 without
+  them); it is not authentication, so the privacy rests on the missing public route.
 - **Dispatch.** `POST https://api.github.com/repos/tituslhy/IntroducingTitus/actions/workflows/articles-sync.yml/dispatches`
   with `{"ref":"main"}` and no inputs (a real run, never a practice one). GitHub answers 204.
 - **Token.** A fine-grained GitHub token Titus makes: this repository only, permission **Actions: Read and write**,
@@ -56,7 +58,7 @@ workflow. The workflow itself doesn't change.
 ## Non-goals and anti-goals
 
 - No change to `articles-sync.yml`. In particular the `schedule:` line stays.
-- No public way to start a sync. Anything other than Vercel's scheduler gets 400 and dispatches nothing.
+- No public way to start a sync. The route has no public URL (404); only Vercel's scheduler reaches it.
 - Not a failure if it stays quiet: a missed Vercel run means "later that day" (the GitHub cron), never "never".
 
 ## Rollout
