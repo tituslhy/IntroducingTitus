@@ -157,6 +157,26 @@ describe("Footer", () => {
     expect(Number(coffeeSvg?.getAttribute("width"))).toBeGreaterThan(Number(githubSvg?.getAttribute("width")));
   });
 
+  it("should enlarge every social icon at the desktop breakpoint", () => {
+    const { container } = render(<Footer />);
+    const socialNav = container.querySelector('nav[aria-label="Footer"]');
+    const svgs = Array.from(socialNav?.querySelectorAll("a svg") || []);
+    expect(svgs).toHaveLength(5);
+    svgs.forEach(svg => {
+      expect(svg.getAttribute("class")).toMatch(/min-\[880px\]:(h|w)-\[\d+px\]/);
+    });
+  });
+
+  it("should keep the coffee icon the largest at the desktop breakpoint", () => {
+    const { container } = render(<Footer />);
+    const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
+    const githubSvg = container.querySelector('a[href="https://github.com/tituslhy"] svg');
+    const desktopPx = (svg: Element | null) =>
+      Number(svg?.getAttribute("class")?.match(/min-\[880px\]:h-\[(\d+)px\]/)?.[1]);
+    expect(desktopPx(githubSvg)).toBeGreaterThan(15);
+    expect(desktopPx(coffeeSvg)).toBeGreaterThan(desktopPx(githubSvg));
+  });
+
   it("should let the coffee steam rise outside the icon box", () => {
     const { container } = render(<Footer />);
     const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
