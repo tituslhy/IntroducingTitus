@@ -157,26 +157,40 @@ describe("Footer", () => {
     expect(Number(coffeeSvg?.getAttribute("width"))).toBeGreaterThan(Number(githubSvg?.getAttribute("width")));
   });
 
-  it("should enlarge every social icon at the desktop breakpoint", () => {
+  it("should size every social icon with a fluid clamp() that scales with the window", () => {
     const { container } = render(<Footer />);
     const socialNav = container.querySelector('nav[aria-label="Footer"]');
     const svgs = Array.from(socialNav?.querySelectorAll("a svg") || []);
     expect(svgs).toHaveLength(5);
     svgs.forEach(svg => {
-      expect(svg.getAttribute("class")).toMatch(/min-\[880px\]:(h|w)-\[\d+px\]/);
+      const cls = svg.getAttribute("class") || "";
+      expect(cls).toMatch(/h-\[clamp\(\d+px,[\d.]+vw,\d+px\)\]/);
+      expect(cls).toMatch(/w-\[clamp\(\d+px,[\d.]+vw,\d+px\)\]/);
     });
   });
 
-  it("should size every social icon to the brand block height at the desktop breakpoint", () => {
+  it("should not use fixed pixel or breakpoint-only sizes for footer icons", () => {
     const { container } = render(<Footer />);
-    const socialNav = container.querySelector('nav[aria-label="Footer"]');
-    const svgs = Array.from(socialNav?.querySelectorAll("a svg") || []);
-    const desktopPx = (svg: Element) =>
-      Number(svg.getAttribute("class")?.match(/min-\[880px\]:h-\[(\d+)px\]/)?.[1]);
+    const svgs = Array.from(container.querySelectorAll('nav[aria-label="Footer"] a svg'));
     svgs.forEach(svg => {
-      expect(desktopPx(svg)).toBe(48);
-      expect(svg.getAttribute("class")).toMatch(/min-\[880px\]:w-\[48px\]/);
+      const cls = svg.getAttribute("class") || "";
+      expect(cls).not.toMatch(/min-\[880px\]:(h|w)-\[\d+px\]/);
+      expect(cls).not.toMatch(/(^|\s)(h|w)-\[\d+px\]/);
     });
+  });
+
+  it("should keep the coffee icon's clamp range above the social icons' range", () => {
+    const { container } = render(<Footer />);
+    const range = (href: string) => {
+      const cls = container.querySelector(`a[href="${href}"] svg`)?.getAttribute("class") || "";
+      const m = cls.match(/h-\[clamp\((\d+)px,[\d.]+vw,(\d+)px\)\]/);
+      return { min: Number(m?.[1]), max: Number(m?.[2]) };
+    };
+    const coffee = range("https://buymeacoffee.com/tituslhy");
+    const github = range("https://github.com/tituslhy");
+    expect(coffee.min).toBeGreaterThan(github.min);
+    expect(coffee.max).toBeGreaterThan(github.max);
+    expect(github.min).toBe(15);
   });
 
   it("should let the coffee steam rise outside the icon box", () => {
