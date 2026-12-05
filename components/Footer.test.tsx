@@ -150,6 +150,19 @@ describe("Footer", () => {
     expect(links).toHaveLength(5);
   });
 
+  it("should render the coffee icon larger than the other social icons", () => {
+    const { container } = render(<Footer />);
+    const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
+    const githubSvg = container.querySelector('a[href="https://github.com/tituslhy"] svg');
+    expect(Number(coffeeSvg?.getAttribute("width"))).toBeGreaterThan(Number(githubSvg?.getAttribute("width")));
+  });
+
+  it("should let the coffee steam rise outside the icon box", () => {
+    const { container } = render(<Footer />);
+    const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
+    expect(coffeeSvg).toHaveAttribute("overflow", "visible");
+  });
+
   it("should render meta information with proper styling", () => {
     const { container } = render(<Footer />);
     const metaDiv = container.querySelector("footer > div:last-child");

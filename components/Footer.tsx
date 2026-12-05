@@ -28,7 +28,7 @@ function IconMedium() {
 
 function IconCoffee() {
   return (
-    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" width="22" height="22" overflow="visible" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <path className="bmc-steam-a" d="M9 4 C7.6 4.8 10.4 5.8 9 6.8" />
       <path className="bmc-steam-b" d="M13 4 C11.6 4.8 14.4 5.8 13 6.8" />
       <path d="M4 10 H17 V15.5 a3.5 3.5 0 0 1 -3.5 3.5 H7.5 a3.5 3.5 0 0 1 -3.5 -3.5 z" />
