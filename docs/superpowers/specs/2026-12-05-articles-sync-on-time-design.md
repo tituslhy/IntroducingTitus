@@ -34,7 +34,9 @@ workflow. The workflow itself doesn't change.
 - **Dispatch.** `POST https://api.github.com/repos/tituslhy/IntroducingTitus/actions/workflows/articles-sync.yml/dispatches`
   with `{"ref":"main"}` and no inputs (a real run, never a practice one). GitHub answers 204.
 - **Token.** A fine-grained GitHub token Titus makes: this repository only, permission **Actions: Read and write**,
-  nothing else. It lives in Vercel as `GITHUB_DISPATCH_TOKEN`, Production only. It's never logged.
+  nothing else, and no expiry (Titus's call, 2026-12-05: the worst it can do if it leaks is start, cancel or
+  re-run this repo's workflows). It lives in Vercel as `GITHUB_DISPATCH_TOKEN`, Production only, marked
+  Sensitive. It's never logged. Made and stored 2026-12-05.
 - **The GitHub cron stays** as the backup. Whichever run is second finds the open PR ("Waiting on #N") or nothing
   new, and stops. Running twice a day costs nothing: the sync calls OpenAI only for a post that is new.
 - **Logging.** One line per run: `{ event: "articles_sync_trigger", ok, status, ms }`. On failure (no token, or
@@ -61,7 +63,7 @@ workflow. The workflow itself doesn't change.
 
 1. Build and test on `feat/articles-sync-on-time`. The preview deploy doesn't run it, because Vercel starts new
    schedules inactive in Preview.
-2. Titus makes the token and adds `GITHUB_DISPATCH_TOKEN` to Vercel (Production).
+2. Done 2026-12-05: Titus made the token and added `GITHUB_DISPATCH_TOKEN` to Vercel (Production).
 3. Merge after today's GitHub scheduled run has been seen.
 4. Check with `vercel schedules invoke articles-sync` once, and then the next morning's run. After a week, compare
    the Schedules history with the GitHub run start times and the PR open time.
@@ -73,4 +75,4 @@ workflow. The workflow itself doesn't change.
   `schedule/v1beta` trigger, fall back to a `path` target (`/api/articles-sync`, `POST`) that checks `CRON_SECRET`.
   That fallback needs a second variable, so it comes back to Titus.
 - The key under `functions` in `vercel.json` (`app/api/articles-sync/route.ts`).
-- When the token expires, the GitHub cron still runs. Titus sets a reminder for the token's expiry date.
+- If the token is ever deleted or revoked, the GitHub cron still runs; the Vercel run shows as failed.
