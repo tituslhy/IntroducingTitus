@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/articles-sync/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "articles-sync": {
+      "schedule": "17 8 * * *",
+      "timezone": "Asia/Singapore",
+      "function": "api/articles-sync"
+    }
+  }
+}
