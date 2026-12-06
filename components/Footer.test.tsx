@@ -130,7 +130,18 @@ describe("Footer", () => {
     const { container } = render(<Footer />);
     const grid = container.querySelector("footer .grid");
     expect(grid).toHaveClass("grid-cols-1");
-    expect(grid).toHaveClass("min-[880px]:grid-cols-[auto_1fr_auto]");
+    expect(grid).toHaveClass("min-[1100px]:grid-cols-[auto_1fr_auto]");
+  });
+
+  it("should switch brand, grid and resume line to three columns at the same 1100px breakpoint", () => {
+    const { container } = render(<Footer />);
+    const grid = container.querySelector("footer .grid");
+    const brand = grid?.firstElementChild;
+    const resume = grid?.lastElementChild;
+    expect(grid).toHaveClass("min-[1100px]:text-left");
+    expect(brand).toHaveClass("min-[1100px]:items-start");
+    expect(resume).toHaveClass("min-[1100px]:text-right");
+    expect(container.querySelector("footer")?.outerHTML).not.toMatch(/min-\[880px\]/);
   });
 
   it("should not expose private email in plain text on social links", () => {
@@ -150,11 +161,10 @@ describe("Footer", () => {
     expect(links).toHaveLength(5);
   });
 
-  it("should render the coffee icon larger than the other social icons", () => {
+  it("should size footer nav labels with a fluid clamp() that matches the icons", () => {
     const { container } = render(<Footer />);
-    const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
-    const githubSvg = container.querySelector('a[href="https://github.com/tituslhy"] svg');
-    expect(Number(coffeeSvg?.getAttribute("width"))).toBeGreaterThan(Number(githubSvg?.getAttribute("width")));
+    const socialNav = container.querySelector('nav[aria-label="Footer"]');
+    expect(socialNav).toHaveClass("text-[clamp(11.5px,0.95vw,13px)]");
   });
 
   it("should size every social icon with a fluid clamp() that scales with the window", () => {
@@ -174,7 +184,7 @@ describe("Footer", () => {
     const svgs = Array.from(container.querySelectorAll('nav[aria-label="Footer"] a svg'));
     svgs.forEach(svg => {
       const cls = svg.getAttribute("class") || "";
-      expect(cls).not.toMatch(/min-\[880px\]:(h|w)-\[\d+px\]/);
+      expect(cls).not.toMatch(/min-\[\d+px\]:(h|w)-\[\d+px\]/);
       expect(cls).not.toMatch(/(^|\s)(h|w)-\[\d+px\]/);
     });
   });

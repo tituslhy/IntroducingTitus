@@ -64,9 +64,11 @@ export default function Footer() {
     >
       <div className="mb-[clamp(28px,3vw,40px)] h-px bg-ink" />
 
-      <div className="grid grid-cols-1 items-center gap-[clamp(24px,4vw,56px)] text-center min-[880px]:grid-cols-[auto_1fr_auto] min-[880px]:text-left">
+      {/* Three columns only from 1100px: narrower, the middle column can't hold the five links on one
+          line (they fit from about 1040px), so the footer stays stacked instead of wrapping. */}
+      <div className="grid grid-cols-1 items-center gap-[clamp(24px,4vw,56px)] text-center min-[1100px]:grid-cols-[auto_1fr_auto] min-[1100px]:text-left">
         {/* Brand */}
-        <div className="flex flex-col items-center gap-1 min-[880px]:items-start">
+        <div className="flex flex-col items-center gap-1 min-[1100px]:items-start">
           <p className="font-serif text-[28px] font-medium leading-none tracking-[-0.015em]">
             Titus Lim
           </p>
@@ -78,7 +80,7 @@ export default function Footer() {
         {/* Social row */}
         <nav
           aria-label="Footer"
-          className="flex flex-wrap justify-center gap-x-1.5 gap-y-1 max-[640px]:gap-y-3 font-mono text-[11.5px] tracking-[0.04em] text-ink-soft"
+          className="flex flex-wrap justify-center gap-x-1.5 gap-y-1 max-[640px]:gap-y-3 font-mono text-[clamp(11.5px,0.95vw,13px)] tracking-[0.04em] text-ink-soft"
         >
           <a href={SOCIAL.github} target="_blank" rel="noopener noreferrer" className={socialLinkClass}>
             <IconGithub />
@@ -103,7 +105,7 @@ export default function Footer() {
         </nav>
 
         {/* Resume line */}
-        <p className="font-serif text-[14px] italic text-ink-soft text-center min-[880px]:text-right">
+        <p className="font-serif text-[14px] italic text-ink-soft text-center min-[1100px]:text-right">
           <span className="text-ink">Resume on request</span>{' '}
           —{' '}
           <a
