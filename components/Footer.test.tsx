@@ -130,7 +130,18 @@ describe("Footer", () => {
     const { container } = render(<Footer />);
     const grid = container.querySelector("footer .grid");
     expect(grid).toHaveClass("grid-cols-1");
-    expect(grid).toHaveClass("min-[880px]:grid-cols-[auto_1fr_auto]");
+    expect(grid).toHaveClass("min-[1100px]:grid-cols-[auto_1fr_auto]");
+  });
+
+  it("should switch brand, grid and resume line to three columns at the same 1100px breakpoint", () => {
+    const { container } = render(<Footer />);
+    const grid = container.querySelector("footer .grid");
+    const brand = grid?.firstElementChild;
+    const resume = grid?.lastElementChild;
+    expect(grid).toHaveClass("min-[1100px]:text-left");
+    expect(brand).toHaveClass("min-[1100px]:items-start");
+    expect(resume).toHaveClass("min-[1100px]:text-right");
+    expect(container.querySelector("footer")?.outerHTML).not.toMatch(/min-\[880px\]/);
   });
 
   it("should not expose private email in plain text on social links", () => {
@@ -150,11 +161,46 @@ describe("Footer", () => {
     expect(links).toHaveLength(5);
   });
 
-  it("should render the coffee icon larger than the other social icons", () => {
+  it("should size footer nav labels with a fluid clamp() that matches the icons", () => {
     const { container } = render(<Footer />);
-    const coffeeSvg = container.querySelector('a[href="https://buymeacoffee.com/tituslhy"] svg');
-    const githubSvg = container.querySelector('a[href="https://github.com/tituslhy"] svg');
-    expect(Number(coffeeSvg?.getAttribute("width"))).toBeGreaterThan(Number(githubSvg?.getAttribute("width")));
+    const socialNav = container.querySelector('nav[aria-label="Footer"]');
+    expect(socialNav).toHaveClass("text-[clamp(11.5px,0.95vw,13px)]");
+  });
+
+  it("should size every social icon with a fluid clamp() that scales with the window", () => {
+    const { container } = render(<Footer />);
+    const socialNav = container.querySelector('nav[aria-label="Footer"]');
+    const svgs = Array.from(socialNav?.querySelectorAll("a svg") || []);
+    expect(svgs).toHaveLength(5);
+    svgs.forEach(svg => {
+      const cls = svg.getAttribute("class") || "";
+      expect(cls).toMatch(/h-\[clamp\(\d+px,[\d.]+vw,\d+px\)\]/);
+      expect(cls).toMatch(/w-\[clamp\(\d+px,[\d.]+vw,\d+px\)\]/);
+    });
+  });
+
+  it("should not use fixed pixel or breakpoint-only sizes for footer icons", () => {
+    const { container } = render(<Footer />);
+    const svgs = Array.from(container.querySelectorAll('nav[aria-label="Footer"] a svg'));
+    svgs.forEach(svg => {
+      const cls = svg.getAttribute("class") || "";
+      expect(cls).not.toMatch(/min-\[\d+px\]:(h|w)-\[\d+px\]/);
+      expect(cls).not.toMatch(/(^|\s)(h|w)-\[\d+px\]/);
+    });
+  });
+
+  it("should keep the coffee icon's clamp range above the social icons' range", () => {
+    const { container } = render(<Footer />);
+    const range = (href: string) => {
+      const cls = container.querySelector(`a[href="${href}"] svg`)?.getAttribute("class") || "";
+      const m = cls.match(/h-\[clamp\((\d+)px,[\d.]+vw,(\d+)px\)\]/);
+      return { min: Number(m?.[1]), max: Number(m?.[2]) };
+    };
+    const coffee = range("https://buymeacoffee.com/tituslhy");
+    const github = range("https://github.com/tituslhy");
+    expect(coffee.min).toBeGreaterThan(github.min);
+    expect(coffee.max).toBeGreaterThan(github.max);
+    expect(github.min).toBe(15);
   });
 
   it("should let the coffee steam rise outside the icon box", () => {
