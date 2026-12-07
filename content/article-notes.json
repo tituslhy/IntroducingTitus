@@ -1676,6 +1676,26 @@
       "🔁 Why RAG Matters": "This section argues that RAG underpins many generative AI workflows and recommends red-teaming applications to assess retrieval quality."
     }
   },
+  "the-iot-liquid-pipeline-monitoring-system-2c6e66d75b9d": {
+    "summary": "An SMU MITB IoT course project that designs remote leak monitoring for Singapore's water pipelines and builds a $200 proof of concept: an Arduino pressure sensor publishing over MQTT to a SQL database on AWS, a Tableau dashboard and Telegram leak alerts.",
+    "keywords": [
+      "iot",
+      "smu mitb coursework",
+      "leak detection",
+      "mqtt",
+      "arduino pressure sensor",
+      "tableau dashboard"
+    ],
+    "reviewed": true,
+    "sections": {
+      "(intro)": "Identifies the article as a group project for SMU's IS614 IoT Technology & Application module.",
+      "Problem Statement": "Leak detection with acoustic sensors needs engineers on site, so the team proposes the IoT Liquid Pipeline Monitor (iLPM) to alert PUB to leaks, blockages and damage remotely.",
+      "High Level Solution Design": "Covers both designs: a nationwide rollout on Ackcio's mesh LPWAN with 4G gateways and AWS, chosen over NB-IoT for underground reliability, and a $200 proof of concept where an Arduino pressure sensor feeds Python MQTT publisher and subscriber scripts, a SQL database on AWS, a Tableau map and a Telegram bot that alerts on leaks or a missing sensor heartbeat.",
+      "Insights from Analysis": "Walks through the Tableau dashboard: a live map of pipes rated no, minor or major leak, a drill-down into one sensor's recent readings, and simulated two-week history to show how leak trends could drive predictive, just-in-time maintenance.",
+      "Learning & Discussion Points": "Three lessons from the build: leak thresholds had to be recalibrated between a home flat and the SMU lab and water quality rusted the sensor, spare wires saved the demo when kinked DuPont wires gave erratic readings, and one sensor type kept the proof of concept simple and reliable.",
+      "Our Appreciations": "Thanks Professor Tan Hwee Xian and Instructor Pius Lee, notes the project was coursework for SMU's MITB programme, and names the five authors."
+    }
+  },
   "think-your-rag-app-is-safe-giskard-might-prove-you-wrong-6c88b08c5f7a": {
     "summary": "The article evaluates a LlamaIndex RAG system with quality metrics and Giskard red-team tests, examining robustness limits, score tradeoffs, and layered defenses against attacks.",
     "keywords": [
