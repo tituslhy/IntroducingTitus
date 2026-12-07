@@ -1,7 +1,7 @@
 # Drawer plans
 
 Plans for **Ask Titus**, the copilot drawer on every page, and for what grew out of it. Each plan is built one step at
-a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-01.
+a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-08.
 
 | Plan | What it's for | Status |
 |---|---|---|
@@ -135,6 +135,20 @@ rather than sending them; voice out is Kokoro (`am_puck`), spoken back only to s
 no images.
 
 ## Also open, outside these plans
+
+- **Teach agents that call the MCP server to handle broad questions (a prompt task).** On 2026-12-07 the eval ran
+  three goal-shaped questions ("How would you design production-ready agents?" and two like it) through search word
+  for word, and got the deployment and framework articles. Not Bouncer, LiteLLM, Agent Memory or the testing guide.
+  Those four never say "production"; their summaries talk about routing, gateways, memory and testing. Ask Titus is
+  fine (it picks from the library list in its prompt and read all four), and a good calling agent writes its own
+  topics, but nothing tells it to. The fix is wording only, no search changes, in `app/api/mcp/route.ts`:
+  - `SERVER_INSTRUCTIONS` (clients add it to the calling agent's system prompt): for a broad or goal-shaped
+    question, don't search the question as written. Either break it into the concrete concerns behind it, up to three
+    topics per call ("production-ready agents" becomes "guardrails and query routing", "agent memory",
+    "testing agents"), or call `browse_writing` first and pick from the map.
+  - The `search_writing` description and its `topics` field: the same rule in one line, with that example.
+  - To check: a smoke test, or `python/main.py`, that asks a broad question through a real client (Claude) and
+    confirms the four articles come back. Update the colophon's MCP section only if the tool wording it quotes changes.
 
 - **The library tree fills up in about a year.** Ask Titus's index of every article (`renderWritingTree`) has a cap,
   `TREE_MAX_CHARS` (32,000). On 2026-12-01 it was 21,128 for 65 articles, about 325 per article: room for about 33
