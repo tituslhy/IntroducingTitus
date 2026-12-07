@@ -14,7 +14,7 @@ Two things to know up front:
 - [ ] Export from Medium: Settings → Security and apps → Download your information. The zip arrives by email.
 - [ ] Replace `resources/medium-export.zip` with the new zip.
 - [ ] Joint article (published under a co-author's byline)? Open it in the browser, File → Save Page As → "Webpage, HTML Only", into `resources/joint-articles/`. The build warns about any joint article in my export that has no saved page. Medium blocks scripted fetches, so this has to be done by hand.
-- [ ] `npm run articles:build`. Using `OPENAI_API_KEY`, it drafts for each new article: a note (summary + keywords), a one-line note per section, and which theme(s) it belongs under.
+- [ ] `npm run articles:build`. Using `OPENAI_API_KEY`, it drafts for each new article: a note (summary + keywords), a note per section (longer for longer sections), and which theme(s) it belongs under.
 - [ ] Open `content/article-notes.json`, find the new entries (`"reviewed": false`), fix the summary and keywords, and set `"reviewed": true`. These notes are the retrieval index the copilot searches, so they matter. The `sections` notes inside each entry are not reviewed (fix one if it's wrong, but nothing waits on them).
 - [ ] Open `content/article-themes.json`, check the new article's entry under `assignments` (one or two theme ids from `themes`), and set its `reviewed` entry to `true`. This is the library tree the copilot reads for broad questions ("what should I read to build production agents?").
 - [ ] `npm run articles:build` again. This time it writes the corpus (and checks the tree still fits its 32k-character limit).

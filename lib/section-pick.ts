@@ -6,7 +6,7 @@ import { JEV_MODEL } from "@/lib/writing-search";
 // ---------------------------------------------------------------------------
 // Picks the sections of one article worth reading for a focus (the search
 // query, or later a read_writing focus). Jev decides, section by section,
-// on its heading and one-line note; the model then reads only those, inside
+// on its heading and its note; the model then reads only those, inside
 // a per-article character budget, instead of the first 12,000 characters.
 // Fails open: Jev down → sections in article order up to the budget.
 // ---------------------------------------------------------------------------

@@ -7,6 +7,8 @@
  *   npm run articles:build -- --allow-unreviewed  # local experiments only, never to ship
  *   npm run articles:build -- --retheme         # redraft the themes from scratch (all unreviewed again)
  *   npm run articles:build -- --allow-drop      # let the build drop articles the sources no longer have
+ *   npm run articles:build -- --redraft         # draft every summary and section note again (summaries unreviewed again; keywords kept)
+ *   npm run articles:build -- --redraft=slug,slug  # the same, for those articles only
  *
  * Writes:
  *   content/articles.json       the corpus (server-only; imported by lib/articles.ts),
@@ -18,8 +20,8 @@
  *                               and the corpus is not written until every
  *                               entry is reviewed:true (by me). `reviewed`
  *                               covers summary + keywords only; `sections`
- *                               (one sentence per section, drafted for every
- *                               article missing them) is not review-gated.
+ *                               (a note per section, longer for longer sections,
+ *                               drafted for every article missing them) is not review-gated.
  *   content/article-themes.json { themes, assignments, reviewed, themesReviewed }:
  *                               the library tree (lib/writing-tree.ts). Drafted
  *                               once (or with --retheme); new articles are
@@ -75,6 +77,12 @@ const UNZIP = "/usr/bin/unzip";
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith("--")));
 const inputPath = args.find((a) => !a.startsWith("--"));
+// --redraft: every article; --redraft=a,b: those slugs. Redrafts replace what's there instead of filling gaps.
+const redraftArg = args.find((a) => a === "--redraft" || a.startsWith("--redraft="));
+const redraftSlugs = redraftArg?.startsWith("--redraft=")
+  ? new Set(redraftArg.slice("--redraft=".length).split(",").map((s) => s.trim()).filter(Boolean))
+  : null;
+const redraft = (slug: string) => redraftArg !== undefined && (redraftSlugs === null || redraftSlugs.has(slug));
 
 // ---------------------------------------------------------------------------
 // Locate posts/
@@ -202,15 +210,23 @@ async function main() {
   }
   for (const [reason, list] of Object.entries(skipped)) console.log(`  ${list.length} skipped: ${reason}`);
 
-  // Merge notes: never overwrite an existing entry.
+  // Merge notes: never overwrite an existing entry, unless --redraft names it.
   const notes: Notes = existsSync(NOTES_PATH) ? JSON.parse(readFileSync(NOTES_PATH, "utf-8")) : {};
-  const missing = parsed.filter((a) => !notes[a.slug]);
+  if (redraftArg !== undefined && flags.has("--no-draft")) fail("--redraft and --no-draft contradict each other.");
+  if (redraftSlugs) {
+    const unknown = [...redraftSlugs].filter((slug) => !seen.has(slug));
+    if (unknown.length) fail(`--redraft names article(s) the sources don't have: ${unknown.join(", ")}`);
+  }
+  const missing = parsed.filter((a) => !notes[a.slug] || redraft(a.slug));
   if (missing.length > 0 && !flags.has("--no-draft")) {
     if (!process.env.OPENAI_API_KEY) fail("OPENAI_API_KEY is needed to draft notes (or pass --no-draft).");
     const openai = new OpenAI();
     for (const [i, a] of missing.entries()) {
-      process.stdout.write(`  drafting note ${i + 1}/${missing.length}: ${a.title}\n`);
-      notes[a.slug] = await draftNote(openai, a);
+      const old = notes[a.slug];
+      process.stdout.write(`  ${old ? "redrafting" : "drafting"} note ${i + 1}/${missing.length}: ${a.title}\n`);
+      const drafted = await draftNote(openai, a);
+      // A redraft replaces the summary and sends it back for review; the reviewed keywords and section notes stay.
+      notes[a.slug] = old ? { ...old, summary: drafted.summary, reviewed: false } : drafted;
       saveNotes(notes); // keep partial progress
     }
   }
@@ -220,7 +236,9 @@ async function main() {
   // articles, and the backfill of existing ones). Not review-gated, and never
   // a reason not to write the corpus: a failed draft is retried next build.
   const sectionsOf = new Map(parsed.map((a) => [a.slug, splitSections(a.body)]));
-  const needSections = parsed.filter((a) => notes[a.slug] && missingSectionKeys(sectionsOf.get(a.slug)!, notes[a.slug].sections).length > 0);
+  const sectionKeysToDraft = (a: Parsed) =>
+    redraft(a.slug) ? sectionsOf.get(a.slug)!.map((s) => s.key) : missingSectionKeys(sectionsOf.get(a.slug)!, notes[a.slug].sections);
+  const needSections = parsed.filter((a) => notes[a.slug] && sectionKeysToDraft(a).length > 0);
   let sectionOpenai: OpenAI | null = null;
   if (needSections.length > 0 && !flags.has("--no-draft")) {
     if (!process.env.OPENAI_API_KEY) console.warn(`  ${needSections.length} article(s) lack section notes; OPENAI_API_KEY is not set, so skipping them.`);
@@ -232,7 +250,7 @@ async function main() {
     if (!note) continue;
     const sections = sectionsOf.get(a.slug)!;
     const keys = sections.map((s) => s.key);
-    const missingKeys = missingSectionKeys(sections, note.sections);
+    const missingKeys = sectionKeysToDraft(a);
     let drafted: Record<string, string> = {};
     if (sectionOpenai && missingKeys.length > 0) {
       process.stdout.write(`  drafting section notes ${needSections.indexOf(a) + 1}/${needSections.length}: ${a.title}\n`);
@@ -243,7 +261,8 @@ async function main() {
         console.warn(`    section notes failed (${err instanceof Error ? err.message : String(err)}); will retry next build`);
       }
     }
-    const merged = mergeSectionNotes(note.sections, drafted, keys);
+    // A redraft's notes win, and the old ones fill any gap it left; otherwise the old ones win.
+    const merged = redraft(a.slug) ? mergeSectionNotes(drafted, note.sections ?? {}, keys) : mergeSectionNotes(note.sections, drafted, keys);
     if (Object.keys(merged).length > 0) note.sections = merged;
     else delete note.sections;
     if (sectionOpenai && missingKeys.length > 0) saveNotes(notes); // keep partial progress

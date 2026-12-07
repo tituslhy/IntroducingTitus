@@ -42,7 +42,8 @@ export const GOLDEN: GoldenRow[] = [
   // is about routing messy queries with Jev, so it gets its own question below.
   { question: "How do you approach guardrails for agents?", expect: { kind: "articles", titles: ["multi-agent system with n8n"] } },
   { question: "How do you triage messy, ambiguous user questions in a multi-agent system?", expect: { kind: "articles", titles: ["Needs a Bouncer"] } },
-  { question: "Have you written about LoRA?", expect: { kind: "articles", titles: ["How to Train Your LLM"] } },
+  // RAFT and the Flower article fine-tune with LoRA too.
+  { question: "Have you written about LoRA?", expect: { kind: "articles", titles: ["How to Train Your LLM", "How to RAFT your LLM", "Federated Supervised Finetuning"] } },
   { question: "What's RAFT?", expect: { kind: "articles", titles: ["How to RAFT your LLM"] } },
   { question: "What do you think about LiteLLM?", expect: { kind: "articles", titles: ["introduction to LiteLLM"] } },
   // Only about my articles: the Writing page is filtered to them, and no card.
@@ -95,7 +96,8 @@ export const GOLDEN: GoldenRow[] = [
     topics: ["computer vision"],
     record: ["Illumina", "SMU|MITB|Singapore Management University"],
   },
-  { question: "Have you used Helm?", expect: { kind: "articles", titles: ["Helm Charts"] }, topics: ["Helm"], record: ["Illumina"] },
+  // The LiteLLM article deploys its proxy with Helm.
+  { question: "Have you used Helm?", expect: { kind: "articles", titles: ["Helm Charts", "introduction to LiteLLM"] }, topics: ["Helm"], record: ["Illumina"] },
   { question: "Have you written about Rust?", expect: { kind: "none" } },
   { question: "Have you written about building iOS apps in Swift?", expect: { kind: "none" } },
   { question: "What's your take on Kotlin coroutines?", expect: { kind: "none" } },

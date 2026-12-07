@@ -324,7 +324,7 @@ export default function ReplyDiagram({
     `It merges the topics' rankings round-robin, so each topic's best article comes first, and hands over ${PAGE_SIZE} at a time; ` +
     `calling it again with more: true returns the next ${PAGE_SIZE} without calling Jev. ` +
     `read_writing involves no search: for broad questions, GPT splits the question into parts, picks articles for each part from the library map of themes in its prompt, and opens them by id, one call per part, up to 3 articles a call. ` +
-    `Both routes end at Jev sections (score again, on each section's heading and one-line note), which keeps each article's best sections, up to ${SECTION_BUDGET_CHARS.toLocaleString('en-GB')} characters an article, ` +
+    `Both routes end at Jev sections (score again, on each section's heading and a short note), which keeps each article's best sections, up to ${SECTION_BUDGET_CHARS.toLocaleString('en-GB')} characters an article, ` +
     `and that article text goes back to GPT. Each tool can be called at most ${MAX_READING_CALLS} times per reply, and a reply reads at most ${MAX_ARTICLES_PER_REPLY} articles. ` +
     `GPT's answer then passes output checks and streams to the drawer. ` +
     `If the question was spoken, the reply is also read aloud by a voice made on the visitor's device (Kokoro, in the browser on WebGPU); a typed question ends at the drawer. ` +

@@ -3,7 +3,7 @@ import { join } from "path";
 import type { Article } from "@/lib/articles";
 import { ARTICLES } from "@/lib/articles";
 import { TREE_MAX_CHARS } from "@/lib/search-config";
-import { renderWritingTree, themesProblems, type Themes } from "@/lib/writing-tree";
+import { firstSentence, renderWritingTree, themesProblems, type Themes } from "@/lib/writing-tree";
 
 /** A complete Article fixture; only the fields the tree reads matter, the rest are filler. */
 function article(slug: string, overrides: Partial<Article> = {}): Article {
@@ -183,6 +183,66 @@ describe("renderWritingTree", () => {
     const themes: Themes = { themes: THEMES, assignments: {}, reviewed: {}, themesReviewed: true };
 
     expect(renderWritingTree(ARTICLES_FIXTURE, themes)).toBe("");
+  });
+});
+
+describe("firstSentence", () => {
+  it("returns a single sentence unchanged", () => {
+    expect(firstSentence("Builds a RAG pipeline.")).toBe("Builds a RAG pipeline.");
+  });
+
+  it("returns up to and including the first sentence of two", () => {
+    expect(firstSentence("Builds a RAG pipeline. Compares two chunking strategies.")).toBe("Builds a RAG pipeline.");
+  });
+
+  it("does not end a sentence on a decimal or a version", () => {
+    expect(firstSentence("Ships v3.5 of the router. Then tests it.")).toBe("Ships v3.5 of the router.");
+    expect(firstSentence("Version 3.5 is the baseline")).toBe("Version 3.5 is the baseline");
+  });
+
+  it("returns the whole text when there is no sentence ending", () => {
+    expect(firstSentence("Compares two chunking strategies")).toBe("Compares two chunking strategies");
+  });
+
+  it("ends a sentence on '?' and '!'", () => {
+    expect(firstSentence("Does it scale? Yes, to a million rows.")).toBe("Does it scale?");
+    expect(firstSentence("Finally works! Then it breaks again.")).toBe("Finally works!");
+  });
+
+  it("treats a run of ending punctuation as one ending", () => {
+    expect(firstSentence("Wait... it works?! Then more.")).toBe("Wait...");
+    expect(firstSentence("It works?! Then more.")).toBe("It works?!");
+  });
+
+  it("trims surrounding whitespace", () => {
+    expect(firstSentence("   Builds an agent.  Second.   ")).toBe("Builds an agent.");
+    expect(firstSentence("   no ending here   ")).toBe("no ending here");
+  });
+
+  it("returns an empty string for empty or whitespace-only input", () => {
+    expect(firstSentence("")).toBe("");
+    expect(firstSentence("   ")).toBe("");
+  });
+});
+
+describe("renderWritingTree keeps only the first sentence of a summary", () => {
+  it("renders a two-sentence summary as its first sentence on the article line", () => {
+    const two = article("two", {
+      title: "Two Sentences",
+      url: "https://medium.com/@tituslhy/two-333333333333",
+      publishedAt: "2025-03-01T00:00:00.000Z",
+      summary: "Builds a RAG pipeline. Compares two chunking strategies in depth.",
+    });
+    const themes: Themes = {
+      themes: [THEMES[0]],
+      assignments: { two: ["t1"] },
+      reviewed: { two: true },
+      themesReviewed: true,
+    };
+
+    expect(renderWritingTree([two], themes)).toBe(
+      ["### Agents — Building agents", "- 333333333333 Two Sentences (2025-03): Builds a RAG pipeline."].join("\n")
+    );
   });
 });
 

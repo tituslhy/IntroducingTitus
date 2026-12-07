@@ -271,8 +271,8 @@ describe("themeCounts", () => {
     expect(total).toBe(Object.keys(articleThemes.assignments).length);
   });
 
-  it("has one chip for each of the ten themes, since each now has articles", () => {
-    expect(themeCounts()).toHaveLength(10);
+  it("has one chip for each of the eleven themes, since each now has articles", () => {
+    expect(themeCounts()).toHaveLength(11);
     expect(themeCounts().map((t) => t.name).sort()).toEqual([
       "Agent Applications",
       "Agent Frameworks",
@@ -280,6 +280,7 @@ describe("themeCounts", () => {
       "Blockchain",
       "Copilots",
       "Evaluating & Testing Agents",
+      "IoT",
       "RAG Applications",
       "Software Engineering",
       "Training LLMs",

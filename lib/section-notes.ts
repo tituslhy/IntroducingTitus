@@ -1,11 +1,11 @@
 import type { Section } from "@/lib/article-sections";
 
 // ---------------------------------------------------------------------------
-// Section notes: one plain sentence per article section, drafted at build
+// Section notes: a note per article section (longer for longer sections), drafted at build
 // time so Jev can judge a section by what it covers, not by its (often
 // punning) heading. Unlike summaries, they are not review-gated. Merging is
 // conservative: a note, once written (by the model or by me), is never
-// overwritten; notes for sections that no longer exist are dropped.
+// overwritten (bar `npm run articles:build -- --redraft`); notes for sections that no longer exist are dropped.
 // Pure: no I/O, so the build script and tests share it.
 // ---------------------------------------------------------------------------
 

@@ -293,10 +293,11 @@ describe("the real articles", () => {
     expect(counted.reduce((sum, d) => sum + d.count, 0)).toBe(all.length);
   });
 
-  it("has 10 desks, every one of them with stories", () => {
+  it("has 11 desks, every one of them with stories", () => {
     const counted = desks(all);
-    expect(counted).toHaveLength(10);
+    expect(counted).toHaveLength(11);
     expect(counted.every((d) => d.count > 0)).toBe(true);
+    expect(counted.find((d) => d.id === "iot")?.count).toBe(1);
   });
 
   it("lists the stories newest first", () => {

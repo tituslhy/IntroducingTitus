@@ -31,6 +31,11 @@
       "description": "Checking that RAG apps and agents behave, with and without real models."
     },
     {
+      "id": "iot",
+      "name": "IoT",
+      "description": "Sensors and connected devices: hardware, messaging protocols and the dashboards on top."
+    },
+    {
       "id": "rag-applications",
       "name": "RAG Applications",
       "description": "Retrieval-augmented generation: HyDE, GraphRAG, multimodal RAG and text-to-SQL."
@@ -230,6 +235,9 @@
     "text-to-sql-just-got-easier-meet-vanna-ai-your-rag-powered-sql-sidekick-e781c3ffb2c5": [
       "rag-applications"
     ],
+    "the-iot-liquid-pipeline-monitoring-system-2c6e66d75b9d": [
+      "iot"
+    ],
     "think-your-rag-app-is-safe-giskard-might-prove-you-wrong-6c88b08c5f7a": [
       "evaluating-testing",
       "rag-applications"
@@ -322,6 +330,7 @@
     "service-please-3-ways-to-serve-an-llm-ca5ead2547e6": true,
     "so-you-want-a-personal-ai-assistant-4c6226e88017": true,
     "text-to-sql-just-got-easier-meet-vanna-ai-your-rag-powered-sql-sidekick-e781c3ffb2c5": true,
+    "the-iot-liquid-pipeline-monitoring-system-2c6e66d75b9d": true,
     "think-your-rag-app-is-safe-giskard-might-prove-you-wrong-6c88b08c5f7a": true,
     "towards-general-discoverability-introducing-nacos-registry-60fa2e1a8731": true,
     "two-banks-two-blockchains-one-secret-97a23c667bfd": true,

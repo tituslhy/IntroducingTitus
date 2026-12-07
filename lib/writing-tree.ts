@@ -26,7 +26,19 @@ export type Themes = {
 /** Newest first; ties by title. Also how the MCP server's browse_writing orders a theme (lib/mcp-writing.ts). */
 export const newestFirst = (x: Article, y: Article) => y.publishedAt.localeCompare(x.publishedAt) || x.title.localeCompare(y.title);
 
-const line = (a: Article) => `- ${mediumPostId(a.url) ?? a.slug} ${a.title} (${a.publishedAt.slice(0, 7)}): ${a.summary}`;
+/**
+ * A summary's first sentence: the tree's line. Summaries run to two sentences
+ * (the Writing page and the search get both), but every line of the tree is in
+ * every system prompt, so it keeps one. A sentence ends at . ! or ? followed by
+ * whitespace or the end, so "v3.5" stays whole.
+ */
+export function firstSentence(summary: string): string {
+  const t = summary.trim();
+  const end = t.match(/[.!?]+(?=\s|$)/);
+  return end?.index === undefined ? t : t.slice(0, end.index + end[0].length);
+}
+
+const line = (a: Article) => `- ${mediumPostId(a.url) ?? a.slug} ${a.title} (${a.publishedAt.slice(0, 7)}): ${firstSentence(a.summary)}`;
 
 /** One block per non-empty theme: `### name — description`, then its articles newest first. */
 export function renderWritingTree(articles: readonly Article[], themes: Themes): string {
