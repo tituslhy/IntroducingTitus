@@ -26,7 +26,7 @@ export type Article = {
   intro: string;
   /** Full text, Markdown. */
   body: string;
-  /** Section key (lib/article-sections.ts) → one plain sentence on what it covers. Absent until the build drafts them. */
+  /** Section key (lib/article-sections.ts) → a note on what it covers, longer for longer sections. Absent until the build drafts them. */
   sectionNotes?: Record<string, string>;
   words: number;
   /** The post's first picture, on Medium's CDN (lib/article-cover.ts). Absent when the post has none. */
