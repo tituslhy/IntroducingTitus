@@ -5,7 +5,7 @@ jest.mock("../../lib/copilot-loop", () => ({ MODEL: "gpt-6-luna" }));
 
 describe("sectionNoteWords", () => {
   it("exports the bounds the note budget is clamped to", () => {
-    expect(SECTION_NOTE_MIN_WORDS).toBe(25);
+    expect(SECTION_NOTE_MIN_WORDS).toBe(35);
     expect(SECTION_NOTE_MAX_WORDS).toBe(100);
   });
 
@@ -16,12 +16,14 @@ describe("sectionNoteWords", () => {
     expect(sectionNoteWords(chars)).toBe(SECTION_NOTE_MIN_WORDS);
   });
 
-  it("gives the minimum for a short section (500 chars is 12.5 words, rounded up to 13, then clamped)", () => {
-    expect(sectionNoteWords(500)).toBe(25);
+  it("gives the minimum for a short section (500 chars is 12.5 words, rounded up to 13, then clamped to 35)", () => {
+    expect(sectionNoteWords(500)).toBe(35);
   });
 
-  it("gives 25 words per 1,000 characters inside the bounds", () => {
-    expect(sectionNoteWords(1000)).toBe(25);
+  it("holds the 35-word floor up to 1,400 characters, then gives 25 words per 1,000 characters", () => {
+    expect(sectionNoteWords(1000)).toBe(35);
+    expect(sectionNoteWords(1400)).toBe(35);
+    expect(sectionNoteWords(1600)).toBe(40);
     expect(sectionNoteWords(2000)).toBe(50);
     expect(sectionNoteWords(3000)).toBe(75);
   });
