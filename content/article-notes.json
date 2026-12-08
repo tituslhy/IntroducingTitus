@@ -1450,6 +1450,37 @@
       "Putting it all together": "Concludes that overcoming imposter syndrome means taking small steps without waiting to feel qualified, choosing useful feedback, recognizing that one’s best is enough and celebrating progress. Learning and persistence—not perfection or outside validation—build belonging and resilience."
     }
   },
+  "making-sense-of-non-fungible-tokens-3788fa49790d": {
+    "summary": "Explains NFT ownership and value, then builds a Python collection demo that records token owners, off-chain metadata and SHA-256 file hashes, simulates transfers and creator royalties, and exposes limits around copied images, file availability, and resale prices.",
+    "keywords": [
+      "nft",
+      "erc-721",
+      "blockchain",
+      "sha-256",
+      "creator royalties",
+      "off-chain storage"
+    ],
+    "reviewed": true,
+    "sections": {
+      "(intro)": "A divider only.",
+      "The curious tale of how a JPEG can cost more than a house": "Introduces NFTs through Bored Apes digital artwork: a 10,000-image collection whose works sold for $24.4 million collectively and whose #8817 sold for $3.4 million. Asks whether saving a copy makes you the owner and links to the article’s GitHub code.",
+      "But first, what does fungible mean": "Defines fungible as interchangeable, using $10 notes as an example; wallets, diplomas, certificates and phones illustrate non-fungible things. A token is fungible or non-fungible depending on whether swapping it leaves you with the same thing.",
+      "The value of an NFT": "Explains that an NFT’s value is not an exclusive image: the token distinguishes itself from others and records ownership on a blockchain.",
+      "The original creator of the NFT might get a cut, too": "Introduces creator royalties on secondary NFT sales: a 5% royalty on 10 ETH allocates 0.5 ETH to the creator and 9.5 ETH to the seller before marketplace fees.",
+      "Ownership of an NFT lives on a blockchain": "Describes ERC-721 tokens as individually tracked by ID, each with exactly one current owner, unlike fungible bitcoin tracked by units. A smart contract sets minting and transfer permissions and records ownership.",
+      "Building an NFT Collection from code": "Builds a classroom NFT collection around an exam photo, represented by off-chain file metadata: title, description, URI and SHA-256 content hash (64 hexadecimal characters). The hash checks byte integrity, not authorship, copyright or availability. Python `TokenMetadata` and `NFTCollection` code stores each ID’s owner and metadata; only the creator can mint, owners can transfer, and missing tokens or unauthorized transfers raise errors. Royalty rates use basis points, defaulting to 500 (5%). `royalty_info` and `sell` calculate proposed sale allocations but do not move ETH; `verify_content` compares file bytes with the stored hash.",
+      "Using it with a blockchain": "Uses Python blockchain, mempool and proof-of-stake modules to set up three network nodes, validators with stake 100, a text-file artifact, its SHA-256 hash, a fake `.invalid` gallery URI and off-chain storage. Deploys `NFTCollection` and uses a `stamp` helper to gossip, include and execute Titus’s mint of token #1. The block records the request, link and hash, not the file bytes; ownership of the token does not establish ownership of the photo or copyright.",
+      "Mallory right-clicks": "Mallory saves a byte-for-byte copy of the gallery file; it matches the token’s hash, but Titus remains token #1’s owner. Mallory’s attempted transfer raises `NotTheOwnerError`; the rejected request adds one block, and ownership stays with Titus.",
+      "But Titus can sell his token, and it gets sold again": "Shows token #1 sold from Titus to Bob for 2 ETH and resold to Carol for 50 ETH, while the photo stays identical. With a 5% creator royalty, Titus receives 0.1 ETH on the first sale (keeping 1.9 ETH as seller) and 2.5 ETH on resale (Bob receives 47.5 ETH).",
+      "Carol gifts the token to Dave": "Carol transfers the token to Dave as a gift. The contract’s `sell` method calculates a royalty split, but ordinary `transfer` moves ownership without payment or royalty; an off-contract sale would look the same, so Titus receives no royalty.",
+      "A collection does not need a different picture for a different token": "Shows that tokens can have separate IDs and owners while pointing to the same file. Titus mints token #2 for a second exam photo and token #3 pointing to the same file as token #1.",
+      "And now Carol starts a copycat collection": "Carol creates a separate collection and mints a token pointing to the same photo, with the same hash and token number but a different contract. The hash verifies matching bytes, not authorship or permission; Dave still owns token #1 in the original collection, while Carol owns a token in her own collection.",
+      "Can the original image be edited?": "Demonstrates that edited file bytes fail the original token’s hash check. The token retains its original URI and fingerprint; changing the hosted image is not prevented, but hashing the replacement exposes the mismatch if someone checks.",
+      "What if the file is deleted in the gallery?": "Deletes the off-chain file and shows the blockchain adds no block, remains valid, and still records Dave as owner and the old URI; Mallory’s saved copy still matches the hash. Separates token ownership, file integrity and file availability: the contract records ownership, a hash verifies a file if obtained, and a host must keep it available.",
+      "“NFTs sell for millions”": "Warns that many NFTs are worth little or nothing and that recorded ownership does not guarantee a future buyer or price. An example of 1,000 NFTs—990 worth $0, nine worth $100 and one worth $1 million—has a $1,000.90 mean but a $0 median, showing how outliers distort averages.",
+      "So, are you $3.4 million USD richer?": "Concludes that saving Bored Ape #8817 gives you the image and matching hash, not the token recorded in a particular contract. The chain records token ownership but does not guarantee file availability, prevent copies, enforce creator payment or preserve resale value. Buyers pay for a token regarded as original and for its perceived benefits or resale prospects; demand determines price."
+    }
+  },
   "model-context-protocol-hype-or-necessity-998874d95bc6": {
     "summary": "Builds MCP servers with FastMCP from scratch, from FastAPI endpoints, and by composing tools, then connects them over SSE to a Chainlit/LlamaIndex agent. Argues MCP improves tool-connection UX but is useful, not necessary, unlike LiteLLM’s API normalization.",
     "keywords": [
