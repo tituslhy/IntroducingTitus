@@ -13,6 +13,14 @@
 export const DISPATCH_URL =
   "https://api.github.com/repos/tituslhy/IntroducingTitus/actions/workflows/articles-sync.yml/dispatches";
 
+/**
+ * Sent as the workflow's `source` input, so the run is titled
+ * "Articles sync · Vercel schedule" (the workflow's run-name). GitHub still
+ * lists it as "Manually run by" the token's owner. The workflow must declare
+ * this input: GitHub refuses a dispatch carrying an input it doesn't know.
+ */
+export const DISPATCH_SOURCE = "vercel";
+
 /** How long GitHub gets to answer before the call counts as a network error. */
 const TIMEOUT_MS = 10_000;
 
@@ -57,7 +65,7 @@ async function dispatch(
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "introducing-titus-articles-sync",
       },
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify({ ref: "main", inputs: { source: DISPATCH_SOURCE } }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     status = res.status;
