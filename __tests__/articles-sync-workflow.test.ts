@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import { DISPATCH_SOURCE, triggerArticlesSync } from '../lib/articles-sync-trigger';
 
 // Security-shape guards for the daily articles sync workflow.
 const WORKFLOW_PATH = ['.github', 'workflows', 'articles-sync.yml'];
@@ -143,21 +144,28 @@ describe('articles-sync workflow', () => {
     expect(Object.keys(wf.jobs ?? {})).toEqual([JOB]);
   });
 
-  it('triggers on a daily 00:17 UTC schedule and a manual dispatch with an optional pretend_new input', () => {
+  it('triggers on a daily 00:17 UTC schedule and a manual dispatch with optional pretend_new and source inputs', () => {
     const t = triggers(wf);
     const schedule = t.schedule as { cron?: string }[] | undefined;
     const dispatch = t.workflow_dispatch as { inputs?: Record<string, { type?: string; required?: boolean }> } | undefined;
     const input = dispatch?.inputs?.pretend_new;
+    const source = dispatch?.inputs?.source;
     expect({
       cron: schedule?.[0]?.cron,
       hasInput: input !== undefined,
       type: input?.type,
       required: input?.required ?? false,
+      hasSourceInput: source !== undefined,
+      sourceType: source?.type,
+      sourceRequired: source?.required ?? false,
     }).toEqual({
       cron: '17 0 * * *',
       hasInput: true,
       type: 'string',
       required: false,
+      hasSourceInput: true,
+      sourceType: 'string',
+      sourceRequired: false,
     });
   });
 
@@ -372,5 +380,67 @@ describe('articles-sync workflow', () => {
 
   it('a final failure step exists and is labelled articles-sync', () => {
     expect(steps().some((s) => ifOf(s).includes('failure()') && runOf(s).includes('articles-sync'))).toBe(true);
+  });
+
+  describe('run-name and the source input', () => {
+    const TITLES = {
+      schedule: 'Articles sync · GitHub timer',
+      vercel: 'Articles sync · Vercel schedule',
+      practice: 'Articles sync · practice run',
+      plain: 'Articles sync',
+    };
+
+    function runName(): string {
+      return String(wf['run-name'] ?? '');
+    }
+
+    function dispatchInputs(): Record<string, unknown> {
+      const dispatch = triggers(wf).workflow_dispatch as { inputs?: Record<string, unknown> } | undefined;
+      return dispatch?.inputs ?? {};
+    }
+
+    it('run-name titles each run by its starter: GitHub timer, Vercel schedule, practice run, or plain', () => {
+      expect({
+        hasRunName: runName().length > 0,
+        // The plain title is checked with its quotes: it is a substring of the other three.
+        missing: misses(runName(), [TITLES.schedule, TITLES.vercel, TITLES.practice, `'${TITLES.plain}'`]),
+      }).toEqual({ hasRunName: true, missing: [] });
+    });
+
+    it('run-name checks for the schedule event first', () => {
+      expect(runName()).toContain("github.event_name == 'schedule'");
+    });
+
+    it('run-name compares inputs.source with exactly DISPATCH_SOURCE, the value the trigger sends', () => {
+      const compared = [...runName().matchAll(/inputs\.source\s*==\s*'([^']*)'/g)].map((m) => m[1]);
+      expect({
+        declared: 'source' in dispatchInputs(),
+        compared,
+      }).toEqual({ declared: true, compared: [DISPATCH_SOURCE] });
+    });
+
+    it('every key the trigger sends in the dispatch body is a declared workflow input', async () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      let body: { inputs?: Record<string, unknown> } = {};
+      const fetchImpl = jest.fn(async (_url: unknown, init?: unknown) => {
+        body = JSON.parse((init as RequestInit).body as string);
+        return new Response(null, { status: 204 });
+      });
+      try {
+        await triggerArticlesSync({ token: 'fake-token-for-shape-check', fetchImpl });
+      } finally {
+        logSpy.mockRestore();
+      }
+      const declared = Object.keys(dispatchInputs());
+      expect({
+        undeclared: Object.keys(body.inputs ?? {}).filter((k) => !declared.includes(k)),
+        sentSource: body.inputs?.source,
+      }).toEqual({ undeclared: [], sentSource: DISPATCH_SOURCE });
+    });
+
+    it('the source input is used only for the run-name title, never in a step or the job env', () => {
+      const hits = JSON.stringify(syncJob()).match(/inputs\.source\b/g) ?? [];
+      expect({ occurrences: hits.length }).toEqual({ occurrences: 0 });
+    });
   });
 });

@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { DISPATCH_URL, triggerArticlesSync } from "./articles-sync-trigger";
+import { DISPATCH_SOURCE, DISPATCH_URL, triggerArticlesSync } from "./articles-sync-trigger";
 
 // Distinctive fake token so a leak into the log line is easy to spot.
 const TOKEN = "ghp_SECRET_test_token_123";
@@ -58,7 +58,7 @@ describe("triggerArticlesSync", () => {
 
     const init = initOf(fetchImpl);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ ref: "main" });
+    expect(JSON.parse(init.body as string)).toEqual({ ref: "main", inputs: { source: DISPATCH_SOURCE } });
 
     const headers = new Headers(init.headers);
     expect(headers.get("authorization")).toBe(`Bearer ${TOKEN}`);

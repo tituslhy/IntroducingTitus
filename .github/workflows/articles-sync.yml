@@ -14,7 +14,15 @@
 #   `articles/practice-<run id>`; close it and delete the branch.
 # - Needs Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests". A PR opened
 #   with the workflow token doesn't start other workflows, so this job runs the tests and build itself.
+# - Two starters: the Vercel schedule (app/api/articles-sync, 08:17 within ~15 min) sends `source: vercel`, and GitHub's
+#   own cron is the backup (often hours late). run-name titles each run by its starter; GitHub still lists Vercel's
+#   runs as "Manually run by" the dispatch token's owner.
 name: Articles sync
+run-name: >-
+  ${{ github.event_name == 'schedule' && 'Articles sync · GitHub timer'
+  || inputs.source == 'vercel' && 'Articles sync · Vercel schedule'
+  || inputs.pretend_new && 'Articles sync · practice run'
+  || 'Articles sync' }}
 
 on:
   schedule:
@@ -23,6 +31,10 @@ on:
     inputs:
       pretend_new:
         description: "Practice run: treat this existing article slug as new"
+        required: false
+        type: string
+      source:
+        description: "Who started the run (the Vercel schedule sends 'vercel'). Leave empty."
         required: false
         type: string
 
