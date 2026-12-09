@@ -26,6 +26,7 @@ Check the summary and every section note against the article. Flag a statement w
 - it claims something the article doesn't say or clearly imply;
 - it describes a different section's content than the heading it sits under;
 - it gets the article's conclusion or stance backwards.
+- it doesn't say what the article (or the section) is about at all: filler or praise such as "This article is great." Its fix is a short, plain description from the article, in the style of the other notes.
 
 ## What not to flag
 
