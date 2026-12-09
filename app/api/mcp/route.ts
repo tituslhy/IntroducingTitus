@@ -49,6 +49,10 @@ const searchPerDay = createRateLimiter(24 * 60 * 60_000, 300);
 const SERVER_INSTRUCTIONS =
   `These are the technical articles of ${NAME.preferred}, ${SIGN_OFF_TITLE} in ${CURRENT_ROLE.location}, ` +
   `on building production AI systems. Search or browse first, then read what you need. ` +
+  `For a broad or goal-shaped question, don't search the question as written: the articles that answer it rarely ` +
+  `use its words. Break it into the concrete concerns behind it and search those, up to 3 topics a call (for ` +
+  `"How would you design production-ready agents?": "query routing", "agent memory", "testing agents"; search again ` +
+  `for others, like "LLM gateways"), or call browse_writing first and pick from the map. ` +
   `When you use an article, cite its title and link its Medium URL. More at ${SITE_URL}.`;
 
 // Loose on purpose: lib/mcp-writing.ts validates and answers with a readable tool error, where the
@@ -57,7 +61,11 @@ const searchInput = z.object({
   topics: z
     .array(z.string())
     .optional()
-    .describe("1 to 3 topics to search for, each a short standalone phrase about one idea. Omit when you pass a cursor."),
+    .describe(
+      "1 to 3 topics to search for, each a short standalone phrase about one concrete idea. Never a broad question " +
+        'copied whole: split "production-ready agents" into "query routing", "agent memory", "testing agents". ' +
+        "Omit when you pass a cursor."
+    ),
   cursor: z
     .string()
     .optional()
@@ -115,6 +123,8 @@ function registerTools(server: McpServer, ip: string, client: string, signal: Ab
       title: "Search my writing",
       description:
         "Find Titus Lim's Medium articles on up to 3 topics, best matches first, 3 at a time. " +
+        "Each topic names one concrete concern. For a broad question, split it into the concerns behind it rather " +
+        "than passing it whole (the articles rarely use its words), or call browse_writing first. " +
         "Each article comes as a card: id, title, Medium URL, date, summary, keywords, outline, the section keys " +
         "you can pass to read_article, and per-section notes when available. Cards carry no article text: " +
         "call read_article to read. If more articles matched, the result has a `cursor` and a `remaining` count: " +
