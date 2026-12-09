@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MAX_ARTICLES_PER_REPLY, MAX_READING_CALLS, MAX_TOPICS, MIN_SCORE, RELEVANT, SECTION_BUDGET_CHARS, PAGE_SIZE, STAGE2_MAX } from "@/lib/search-config";
-import ReplyDiagram, { type DiagramKey } from "./ReplyDiagram";
+import ReplyDiagram, { McpDiagram } from "./ReplyDiagram";
 
 describe("ReplyDiagram", () => {
   it("renders a desktop and a mobile SVG, each labelled as an image", () => {
@@ -45,8 +45,8 @@ describe("ReplyDiagram", () => {
   it("shows the filter box as noul × articleCount, using the count passed in", () => {
     render(<ReplyDiagram articleCount={12} />);
 
-    // Four, not two: the reply flow's Jev filter in each SVG, plus the MCP frame's own Jev filter in each SVG.
-    expect(screen.getAllByText("noul × 12")).toHaveLength(4);
+    // The reply flow's Jev filter, once in each SVG. The MCP server's own filter lives in McpDiagram.
+    expect(screen.getAllByText("noul × 12")).toHaveLength(2);
     expect(screen.queryByText("noul × 65")).not.toBeInTheDocument();
   });
 });
@@ -540,22 +540,6 @@ describe("ReplyDiagram voice step", () => {
     expect(Math.abs(minY - startTop)).toBeLessThanOrEqual(16);
   });
 
-  it("ends the mobile viewBox within 16 of the bottom of the MCP frame", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
-    const svg = mobileSvg(container);
-    const dyOf = (el: Element) => {
-      const t = /translate\(([-\d.]+),\s*([-\d.]+)\)/.exec(el.closest("g[transform]")?.getAttribute("transform") ?? "");
-      return t ? Number(t[2]) : 0;
-    };
-    const [, minY, , h] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
-
-    const frame = svg.querySelector('g[data-frame="MCP SERVER"] rect')!;
-    const frameBottom = Number(frame.getAttribute("y")) + dyOf(frame) + Number(frame.getAttribute("height"));
-    const viewBottom = minY + h;
-    expect(viewBottom).toBeGreaterThanOrEqual(frameBottom);
-    expect(viewBottom - frameBottom).toBeLessThanOrEqual(16);
-  });
-
   it("the description says a spoken question's reply is also read aloud on the visitor's device, and a typed one ends at the drawer", () => {
     const { container } = render(<ReplyDiagram articleCount={65} />);
 
@@ -578,13 +562,76 @@ describe("ReplyDiagram voice step", () => {
   });
 });
 
-describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () => {
-  // Every key the diagram had before the MCP parts; the MCP parts are "agent" and "mcp".
-  const PRE_EXISTING: DiagramKey[] = [
-    "record", "visitor", "guards", "gpt", "calls", "results", "tools", "show", "card", "search",
-    "filter", "rank", "merge", "read", "sections", "answer", "checks", "drawer", "voice",
-  ];
-  const litAll = Object.fromEntries(PRE_EXISTING.map((k) => [k, "lit"])) as Partial<Record<DiagramKey, "lit">>;
+describe("ReplyDiagram fits its viewBoxes to what it draws", () => {
+  it("ends each viewBox within 16 of the lowest drawn edge, in both SVGs, so no blank band is left where the MCP part was", () => {
+    const { container } = render(<ReplyDiagram articleCount={65} />);
+
+    for (const svg of Array.from(container.querySelectorAll('svg[role="img"]'))) {
+      const [, minY, , h] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+      const dyOf = (el: Element) => {
+        const t = /translate\(([-\d.]+),\s*([-\d.]+)\)/.exec(el.closest("g[transform]")?.getAttribute("transform") ?? "");
+        return t ? Number(t[2]) : 0;
+      };
+      const attr = (el: Element, name: string) => Number(el.getAttribute(name));
+
+      // Drawn bottoms: a rect's bottom edge, a circle's bottom, and a text's baseline plus its descent (about 4px).
+      const bottoms: [string, number][] = [];
+      svg.querySelectorAll("rect").forEach((r) => bottoms.push(["rect", attr(r, "y") + dyOf(r) + attr(r, "height")]));
+      svg.querySelectorAll("circle").forEach((c) => bottoms.push(["circle", attr(c, "cy") + dyOf(c) + attr(c, "r")]));
+      svg.querySelectorAll("text").forEach((t) => bottoms.push([`text "${t.textContent}"`, attr(t, "y") + dyOf(t) + 4]));
+      const lowest = Math.max(...bottoms.map(([, y]) => y));
+
+      const viewBottom = minY + h;
+      expect(viewBottom).toBeGreaterThanOrEqual(lowest);
+      expect(viewBottom - lowest).toBeLessThanOrEqual(16);
+    }
+  });
+});
+
+describe("ReplyDiagram has no MCP parts (they live on McpDiagram)", () => {
+  it("draws no agent or mcp keyed part and no MCP SERVER frame, in either SVG", () => {
+    const { container } = render(<ReplyDiagram articleCount={65} />);
+
+    expect(container.querySelectorAll('[data-k="agent"], [data-k="mcp"]')).toHaveLength(0);
+    expect(container.querySelector('[data-frame="MCP SERVER"]')).toBeNull();
+  });
+
+  it("names no MCP server, /api/mcp or outside agent in either SVG, in its label or its drawing", () => {
+    const { container } = render(<ReplyDiagram articleCount={65} />);
+
+    for (const svg of Array.from(container.querySelectorAll('svg[role="img"]'))) {
+      const label = svg.getAttribute("aria-label") ?? "";
+      const text = svg.textContent ?? "";
+      for (const s of ["MCP", "/api/mcp", "your agent"]) {
+        expect(label).not.toContain(s);
+        expect(text).not.toContain(s);
+      }
+    }
+  });
+
+  it("keeps only its own reply arrow markers, so none of them is an MCP one", () => {
+    const { container } = render(<ReplyDiagram articleCount={65} />);
+
+    const ids = Array.from(container.querySelectorAll("marker")).map((m) => m.id);
+    expect(ids.length).toBeGreaterThan(0);
+    ids.forEach((id) => expect(id).toMatch(/^reply-arrow-[hv]$/));
+    container.querySelectorAll("path[marker-end]").forEach((p) => {
+      expect(p.getAttribute("marker-end")).not.toContain("mcp-arrow-");
+    });
+  });
+});
+
+describe("ReplyDiagram Jev filter pass label", () => {
+  it("still shows the Jev filter's pass label on desktop", () => {
+    const { container } = render(<ReplyDiagram articleCount={65} />);
+
+    const desktop = Array.from(container.querySelectorAll('svg[role="img"]')).find((s) => s.classList.contains("hidden")) as SVGElement;
+    expect(desktop.textContent ?? "").toContain(`p(yes) ≥ ${RELEVANT}`);
+  });
+});
+
+describe("McpDiagram (the MCP server on its own, for /colophon/mcp)", () => {
+  // Every key the MCP parts use, and the only ones the figure draws.
   const svgsOf = (container: HTMLElement) => Array.from(container.querySelectorAll('svg[role="img"]')) as SVGElement[];
   const desktopSvg = (container: HTMLElement) => svgsOf(container).find((s) => s.classList.contains("hidden")) as SVGElement;
   const mobileSvg = (container: HTMLElement) => svgsOf(container).find((s) => s.classList.contains("block")) as SVGElement;
@@ -616,8 +663,38 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
   const contains = (outer: PlacedRect, inner: PlacedRect) =>
     inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
 
-  it("labels the agent box, and the MCP boxes in order, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+  it("renders a desktop and a mobile SVG, each labelled as an image", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
+
+    expect(svgsOf(container)).toHaveLength(2);
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("labels each SVG with /api/mcp, the three tools, the key, and the article count passed in", () => {
+    const { container } = render(<McpDiagram articleCount={12} />);
+
+    for (const svg of svgsOf(container)) {
+      const label = svg.getAttribute("aria-label") ?? "";
+      for (const s of ["MCP", "/api/mcp", "search_writing", "read_article", "browse_writing", "with a key", "private", "12 articles"]) {
+        expect(label).toContain(s);
+      }
+      expect(label).not.toContain("65 articles");
+    }
+  });
+
+  it("describes the search path, the cursor, and that read_article and browse_writing skip the search, in each aria-label", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
+
+    for (const svg of svgsOf(container)) {
+      const label = svg.getAttribute("aria-label") ?? "";
+      expect(label).toContain(`${PAGE_SIZE} articles and a cursor`);
+      expect(label).toContain("skips Jev sections");
+      expect(label).toContain("read_article and browse_writing read straight from the corpus, with no search");
+    }
+  });
+
+  it("shows the agent box and the four MCP boxes in order, in both SVGs", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       const agent = svg.querySelector('g[data-k="agent"]')!;
@@ -629,7 +706,7 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
   });
 
   it("draws the agent box and every MCP box dashed, and the MCP arrows dashed, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       expect(svg.querySelector('g[data-k="agent"] rect')).toHaveAttribute("stroke-dasharray", "4 3");
@@ -642,44 +719,64 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     }
   });
 
-  it("gives the agent and mcp keys to their parts in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+  it("points its arrows at its own mcp-arrow markers, one per SVG, and never at a reply arrow", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
 
-    for (const svg of bothSvgs(container)) {
-      expect(svg.querySelector('g[data-k="agent"]')).not.toBeNull();
-      expect(mcpBoxes(svg)).toHaveLength(4);
-    }
+    const desktop = desktopSvg(container);
+    const mobile = mobileSvg(container);
+    expect(desktop.querySelector('marker#mcp-arrow-h')).not.toBeNull();
+    expect(mobile.querySelector('marker#mcp-arrow-v')).not.toBeNull();
+    desktop.querySelectorAll('path[data-k="mcp"]').forEach((a) => expect(a.getAttribute("marker-end")).toBe("url(#mcp-arrow-h)"));
+    mobile.querySelectorAll('path[data-k="mcp"]').forEach((a) => expect(a.getAttribute("marker-end")).toBe("url(#mcp-arrow-v)"));
+
+    const ids = Array.from(container.querySelectorAll("marker")).map((m) => m.id);
+    ids.forEach((id) => expect(id).toMatch(/^mcp-arrow-[hv]$/));
+    container.querySelectorAll("[marker-end]").forEach((el) => expect(el.getAttribute("marker-end")).not.toContain("reply-arrow"));
   });
 
-  it("dims the agent box, every MCP box and the MCP arrows while a replay runs, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} state={litAll} />);
+  it("does not collide with ReplyDiagram's marker ids when both are on one page", () => {
+    const { container } = render(
+      <>
+        <ReplyDiagram articleCount={65} />
+        <McpDiagram articleCount={65} />
+      </>
+    );
 
-    for (const svg of bothSvgs(container)) {
-      for (const g of [svg.querySelector('g[data-k="agent"]')!, ...mcpBoxes(svg)]) {
-        expect(g).toHaveAttribute("data-state", "idle");
-        expect(g).toHaveAttribute("opacity", "0.45");
-      }
-      svg.querySelectorAll('path[data-k="mcp"]').forEach((a) => expect(a).toHaveAttribute("opacity", "0.4"));
-    }
+    const ids = Array.from(container.querySelectorAll("marker")).map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(["reply-arrow-h", "reply-arrow-v", "mcp-arrow-h", "mcp-arrow-v"]));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("dims them the same way for an empty state map", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} state={{}} />);
+  it("shows the Jev filter as noul × N and the rank as score × top N, once in each SVG", () => {
+    const { container } = render(<McpDiagram articleCount={12} />);
 
-    for (const svg of bothSvgs(container)) {
-      for (const g of [svg.querySelector('g[data-k="agent"]')!, ...mcpBoxes(svg)]) {
-        expect(g).toHaveAttribute("data-state", "idle");
-        expect(g).toHaveAttribute("opacity", "0.45");
-      }
-      svg.querySelectorAll('path[data-k="mcp"]').forEach((a) => expect(a).toHaveAttribute("opacity", "0.4"));
-    }
+    expect(screen.getAllByText("noul × 12")).toHaveLength(2);
+    expect(screen.getAllByText(`score × top ${STAGE2_MAX}`)).toHaveLength(2);
+    expect(screen.queryByText("noul × 65")).not.toBeInTheDocument();
+    expect(container.querySelectorAll('g[data-k="mcp"] text').length).toBeGreaterThan(0);
   });
 
-  it("draws them at full opacity with no data-state when no state is given, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+  it("frames the MCP server in a dashed amber frame labelled MCP SERVER, in both SVGs", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
-      for (const g of [svg.querySelector('g[data-k="agent"]')!, ...mcpBoxes(svg)]) {
+      const frame = svg.querySelector('g[data-frame="MCP SERVER"]')!;
+      expect(frame).not.toBeNull();
+      const rect = frame.querySelector("rect")!;
+      expect(rect).toHaveAttribute("stroke-dasharray", "4 3");
+      expect(rect).toHaveAttribute("stroke", "var(--amber)");
+      expect(frame.textContent).toContain("MCP SERVER");
+    }
+    // The "read-only" note is on desktop only: the mobile frame's note is empty.
+    expect(desktopSvg(container).querySelector('g[data-frame="MCP SERVER"]')!.textContent).toContain("read-only");
+    expect(mobileSvg(container).querySelector('g[data-frame="MCP SERVER"]')!.textContent).not.toContain("read-only");
+  });
+
+  it("draws every part at full opacity with no data-state, since no replay lights it, in both SVGs", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
+
+    for (const svg of bothSvgs(container)) {
+      for (const g of [svg.querySelector('g[data-k="agent"]')!, ...mcpBoxes(svg), svg.querySelector('g[data-frame="MCP SERVER"]')!]) {
         expect(g).not.toHaveAttribute("data-state");
         expect(g).toHaveAttribute("opacity", "1");
       }
@@ -690,48 +787,15 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     }
   });
 
-  it("never makes the agent or MCP parts pickable, even when every other box is", () => {
-    const pickable = Object.fromEntries(PRE_EXISTING.map((k) => [k, `${k}: open spans`])) as Partial<Record<DiagramKey, string>>;
-    const { container } = render(<ReplyDiagram articleCount={65} pickable={pickable} selected={null} onPick={jest.fn()} />);
+  it("has no buttons and no pick targets, in either SVG", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
 
-    // The pickable boxes do render as buttons, so the check below is not vacuous.
-    expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
-    const parts = container.querySelectorAll('[data-k="agent"], [data-k="mcp"]');
-    expect(parts.length).toBeGreaterThan(0);
-    parts.forEach((el) => {
-      expect(el).not.toHaveAttribute("role", "button");
-      expect(el).not.toHaveAttribute("data-pick");
-    });
-  });
-
-  it("is never lit by a measure, even when measures are given for every box", () => {
-    const measured = Object.fromEntries(
-      [...PRE_EXISTING, "agent", "mcp"].map((k) => [k, "measured · 0.10s"])
-    ) as Partial<Record<DiagramKey, string>>;
-    const { container } = render(<ReplyDiagram articleCount={65} state={litAll} measured={measured} />);
-
-    expect(container.querySelectorAll("text[data-measured]").length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('[data-k="agent"] text[data-measured], [data-k="mcp"] text[data-measured]')).toHaveLength(0);
-    expect(container.querySelector('g[data-k="agent"]')).toHaveAttribute("data-state", "idle");
-    container.querySelectorAll('g[data-k="mcp"]').forEach((g) => expect(g).toHaveAttribute("data-state", "idle"));
-  });
-
-  it("describes the private MCP server, its tools, the cursor, the key, and that it is separate from a reply, in both aria-labels", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
-
-    for (const svg of svgsOf(container)) {
-      const label = svg.getAttribute("aria-label") ?? "";
-      for (const s of ["MCP", "/api/mcp", "search_writing", "read_article", "browse_writing", `${PAGE_SIZE} articles and a cursor`]) {
-        expect(label).toContain(s);
-      }
-      expect(label).toMatch(/Separately, and not part of any reply/);
-      expect(label).toContain("with a key");
-      expect(label).toContain("private");
-    }
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-pick]")).toHaveLength(0);
   });
 
   it("labels the MCP arrows' notes on desktop and mobile", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     const desktopTexts = Array.from(desktopSvg(container).querySelectorAll("text")).map((t) => t.textContent?.trim());
     for (const s of [
@@ -750,35 +814,8 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     }
   });
 
-  it("frames the MCP server in a dashed amber frame labelled MCP SERVER, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
-
-    for (const svg of bothSvgs(container)) {
-      const frame = svg.querySelector('g[data-frame="MCP SERVER"]')!;
-      expect(frame).not.toBeNull();
-      const rect = frame.querySelector("rect")!;
-      expect(rect).toHaveAttribute("stroke-dasharray", "4 3");
-      expect(rect).toHaveAttribute("stroke", "var(--amber)");
-      expect(frame.textContent).toContain("MCP SERVER");
-    }
-    // The "read-only" note is on desktop only: the mobile frame's note is empty.
-    expect(desktopSvg(container).querySelector('g[data-frame="MCP SERVER"]')!.textContent).toContain("read-only");
-  });
-
-  it("dims the MCP frame with its contents during a replay, and leaves it at full opacity without state", () => {
-    const { container, rerender } = render(<ReplyDiagram articleCount={65} state={litAll} />);
-    for (const svg of bothSvgs(container)) {
-      expect(svg.querySelector('g[data-frame="MCP SERVER"]')).toHaveAttribute("opacity", "0.45");
-    }
-
-    rerender(<ReplyDiagram articleCount={65} />);
-    for (const svg of bothSvgs(container)) {
-      expect(svg.querySelector('g[data-frame="MCP SERVER"]')).toHaveAttribute("opacity", "1");
-    }
-  });
-
   it("keeps every MCP box inside the frame and clear of the other MCP boxes, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       const rects = placedRects(svg);
@@ -791,23 +828,8 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     }
   });
 
-  it("keeps the reply flow's own Jev filter, rank and merge outside the frame, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
-
-    for (const svg of bothSvgs(container)) {
-      const rects = placedRects(svg);
-      const frame = rects.find((r) => r.owner === "frame:MCP SERVER")!;
-      const reply = rects.filter((r) => r.owner === "filter" || r.owner === "rank" || r.owner === "merge");
-      expect(reply).toHaveLength(3);
-      reply.forEach((box) => {
-        expect(contains(frame, box)).toBe(false);
-        expect(overlaps(frame, box)).toBe(false);
-      });
-    }
-  });
-
   it("keeps the frame clear of every rect except the MCP boxes it holds, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       const rects = placedRects(svg);
@@ -820,7 +842,7 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
   });
 
   it("keeps the agent box outside the frame and clear of every other rect, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       const rects = placedRects(svg);
@@ -834,7 +856,7 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
   });
 
   it("keeps the agent box, the frame and the MCP boxes inside the viewBox, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       const [vx, vy, vw, vh] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
@@ -849,8 +871,31 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
     }
   });
 
+  it("ends each viewBox within 16 of the bottom of the MCP frame, in both SVGs", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
+
+    for (const svg of bothSvgs(container)) {
+      const [, minY, , h] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+      const frame = placedRects(svg).find((r) => r.owner === "frame:MCP SERVER")!;
+      const frameBottom = frame.y + frame.h;
+      const viewBottom = minY + h;
+      expect(viewBottom).toBeGreaterThanOrEqual(frameBottom);
+      expect(viewBottom - frameBottom).toBeLessThanOrEqual(16);
+    }
+  });
+
+  it("starts the mobile viewBox within 16 of the top of the agent box, with nothing above it", () => {
+    const { container } = render(<McpDiagram articleCount={65} />);
+    const svg = mobileSvg(container);
+
+    const [, minY] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+    const agent = placedRects(svg).find((r) => r.owner === "agent")!;
+    expect(agent.y).toBeGreaterThanOrEqual(minY);
+    expect(agent.y - minY).toBeLessThanOrEqual(16);
+  });
+
   it("fits the sub-labels of the agent box and every MCP box inside their boxes at about 6.3px a character, in both SVGs", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
+    const { container } = render(<McpDiagram articleCount={65} />);
 
     for (const svg of bothSvgs(container)) {
       for (const g of [svg.querySelector('g[data-k="agent"]')!, ...mcpBoxes(svg)]) {
@@ -864,11 +909,5 @@ describe("ReplyDiagram MCP server (an outside agent, not part of a reply)", () =
         }
       }
     }
-  });
-
-  it("still shows the Jev filter's pass label on desktop", () => {
-    const { container } = render(<ReplyDiagram articleCount={65} />);
-
-    expect(desktopSvg(container).textContent ?? "").toContain(`p(yes) ≥ ${RELEVANT}`);
   });
 });

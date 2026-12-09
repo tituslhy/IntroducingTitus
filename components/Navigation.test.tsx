@@ -118,6 +118,19 @@ describe("Navigation", () => {
       expect(screen.getByRole("link", { name: /ask titus/i })).toHaveAttribute("aria-current", "page");
     });
 
+    it("underlines Ask Titus on the MCP page, under the colophon", () => {
+      mockPathname = "/colophon/mcp";
+      render(<Navigation />);
+      const askTitus = screen.getByRole("link", { name: /ask titus/i });
+      expect(askTitus).toHaveAttribute("aria-current", "page");
+      expect(askTitus.querySelector("span.bg-amber")).toBeInTheDocument();
+      const list = screen.getByRole("navigation", { name: "Site navigation" }).querySelector("ul") as HTMLElement;
+      within(list)
+        .getAllByRole("link")
+        .filter((a) => a !== askTitus)
+        .forEach((a) => expect(a.querySelector("span.bg-amber")).toBeNull());
+    });
+
     it("keeps the item active on a nested path", () => {
       mockPathname = "/projects/fictional-bassoon";
       render(<Navigation />);
