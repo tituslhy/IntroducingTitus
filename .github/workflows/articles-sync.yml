@@ -39,10 +39,8 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+# Nothing at the workflow level: each job asks for exactly what it needs.
+permissions: {}
 
 concurrency:
   group: articles-sync
@@ -52,6 +50,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     outputs:
       pr: ${{ steps.pr.outputs.number }}
       branch: ${{ steps.commit.outputs.branch }}

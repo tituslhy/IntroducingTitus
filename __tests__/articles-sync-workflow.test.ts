@@ -65,6 +65,10 @@ function triggers(w: Workflow): Record<string, unknown> {
   return ((w.on ?? (w as Record<string, unknown>)['true']) ?? {}) as Record<string, unknown>;
 }
 
+function jobsOf(): Record<string, Job> {
+  return wf.jobs ?? {};
+}
+
 function syncJob(): Job {
   const j = wf.jobs?.[JOB];
   if (!j) throw new Error(`workflow job "${JOB}" not found`);
@@ -179,12 +183,23 @@ describe('articles-sync workflow', () => {
     });
   });
 
-  it('token permissions are exactly contents, pull-requests and issues write', () => {
-    expect(wf.permissions).toEqual({
+  it('workflow-level token permissions are empty, so no job inherits a write', () => {
+    expect(wf.permissions).toEqual({});
+  });
+
+  it('the sync job declares exactly contents, pull-requests and issues write', () => {
+    expect(jobsOf()[JOB]?.permissions).toEqual({
       contents: 'write',
       'pull-requests': 'write',
       issues: 'write',
     });
+  });
+
+  it('every job declares its own permissions block', () => {
+    const missing = Object.entries(jobsOf())
+      .filter(([, job]) => job.permissions === undefined)
+      .map(([name]) => name);
+    expect({ jobs: Object.keys(jobsOf()).length, missing }).toEqual({ jobs: 2, missing: [] });
   });
 
   it('concurrency group is articles-sync', () => {
@@ -243,7 +258,6 @@ describe('articles-sync workflow', () => {
   });
 
   describe('secrets and the check job', () => {
-    const jobsOf = (): Record<string, Job> => wf.jobs ?? {};
     const topLevel = (): Workflow => ({ ...wf, jobs: undefined });
 
     // Every secret a value references, e.g. `${{ secrets.X }}` anywhere inside it.

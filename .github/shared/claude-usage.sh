@@ -23,8 +23,9 @@ exec_file="${1:-}"
 
 emit() {
   # One line each, whatever the text held.
-  printf 'state=%s\n' "$1"
-  printf 'detail=%s\n' "$(printf '%s' "$2" | tr '\n\r' '  ')"
+  local state="$1" detail="$2"
+  printf 'state=%s\n' "$state"
+  printf 'detail=%s\n' "$(printf '%s' "$detail" | tr '\n\r' '  ')"
 }
 
 if [[ -z "$exec_file" || ! -s "$exec_file" ]]; then
