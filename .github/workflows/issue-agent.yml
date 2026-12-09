@@ -53,7 +53,7 @@ jobs:
 
       - name: Install dependencies (bug track)
         if: env.TRACK == 'bug'
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Install the issue agent's permission policy
         # Managed settings outrank the repo's .claude/settings.json, and
