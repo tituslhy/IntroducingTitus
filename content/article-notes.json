@@ -2002,32 +2002,33 @@
     }
   },
   "your-ai-agent-needs-a-bouncer-f115d5ddac55": {
-    "summary": "Builds a LangChain multi-agent system using TypeSafe AI’s Jev classifier to route queries for clarification, rewriting, or decomposition before forex and web-search agents; reports nearly 12× faster multipart-query execution than baseline, though LLM decomposition prevents isolating Jev’s contribution.",
+    "summary": "Builds a LangChain multi-agent system using Jev to classify queries for clarification, rewriting, decomposition, or direct handling before a supervisor routes work to forex and web-search agents.",
     "keywords": [
       "jev",
-      "query classification",
+      "langchain",
       "multi-agent systems",
-      "model routing",
-      "agent orchestration"
+      "query classification",
+      "query decomposition",
+      "agent middleware"
     ],
     "reviewed": true,
     "sections": {
-      "(intro)": "Divider only.",
-      "Catching Jev-er: Teaching a multi-agent system to triage messy questions.": "Introduces Jev, released on 15 September 2026, as a System One model that makes decisions rather than generating text. It selects among provided answers and returns confidence scores, like a multiple-choice classifier.",
-      "Why the hype?": "Reports TypeSafe AI benchmark claims of competitive classification accuracy at a fraction of leading LLM costs, and says Jev is fast. Suggests using it for classification and tool calling instead of an LLM.",
-      "End of story?": "Explains the unknown-architecture model’s System One label through Kahneman: fast, automatic intuition versus slower, deliberate System Two reasoning, illustrated by singing along to a birthday song and solving a quadratic. The systems interact.",
-      "Important Fineprint": "Jev 1.13 has a 64k-token context window versus 1 million for leading LLMs; preview 1.14 supports 262k but is slower and less accurate. Open-source models often fine-tune smaller models such as Qwen 3.5:9bn; not all use RLCD. Liquid AI’s d1 is another closed model.",
-      "How should you use Jev then?": "TypeSafe cookbooks show Jev handling tasks such as reranking retrieved text; LangChain’s integration includes ModelRoutingMiddleware and AutoModeMiddleware. Recommends testing reliable decisions that need little reasoning.",
-      "The idea": "User queries may be abstract, multipart, direct, or poorly written, and may need clarification, decomposition, or rewriting; otherwise an LLM handles everything. Proposes a hierarchical system with supervisor, forex, and web-search agents, using Jev as the query gate.",
-      "The tools": "Builds a forex tool using Python requests and Frankfurter’s public API to fetch rates by base and target currencies, with a 10-second timeout. Adds Tavily web search configured for five general-topic results, basic depth, and no included answer.",
-      "Jev as the bouncer": "Implements QueryEnrichmentMiddleware with an LLM, optional TypeSafe classifier, and 0.80 confidence threshold. Its before_agent hook classifies the last human message, applies a handler for decomposition, rewriting, or clarification, and replaces that message; unknown or low-confidence actions pass through. The hook must return a dictionary or None. LLM handlers rewrite while preserving meaning and constraints, generate subquestions appended to the original query, or prompt one clarification question without assuming missing details.",
-      "Now for the query classification method": "Describes Jev’s Noul, Choice, and Score primitives: Noul lacks confidence, Choice performs classification, and Score handles positions on a spectrum. Uses Choice to classify queries as decomposable, direct, enrichable, or needing clarification, with criteria for each action.",
-      "Taking it out for a spin": "Tests a USD/EUR exchange-rate query combined with latest ECB monetary-policy news using ChatOpenAI model gpt-6-luna and the middleware. Jev classifies it as decomposable with confidence 1.0.",
-      "Assembling the multi-agent system": "Wraps Forex_Expert and Web_search subagents, using StateBackend, as supervisor task tools through SubAgentMiddleware. Adds a SQLite SqliteSaver checkpointer and creates a supervisor with no direct tools, using query and subagent middleware. The example response reports a USD/EUR rate and ECB policy findings.",
-      "It’s what our traces tell us that’s interesting": "Traces show Jev classifying a multipart query, middleware-generated subquestions, and the supervisor calling both specialists in parallel and synthesizing results. Jev does not select the agents; the supervisor can adaptively request a verification search.",
-      "How did the Jev-ed agents do for other question types?": "Tests direct exchange-rate, poorly written Usain Bolt, and gibberish queries; the system returns a rate, an answer about sprint training, and a clarification question.",
-      "How did the baseline do?": "Compares the system without query middleware against four query types. For the multipart task, baseline took 2 minutes 21 seconds versus 11.69 seconds with Jev-powered preprocessing, about 12× faster; repeated baseline runs remained slower, with the fastest around 1.5 minutes. The author suspects LLM-generated decomposition improved task distribution, but the experiment cannot separate that effect from Jev’s classification.",
-      "Final thoughts": "Concludes Jev may complement, not replace, LLM reasoning by making fast, inexpensive workflow decisions. In this small experiment it helped route queries and one multipart task was nearly 12× faster, though classification’s contribution needs rigorous testing. Advocates specialized models alongside LLMs and using LLMs only where needed."
+      "(intro)": "Contains only a divider.",
+      "Catching Jev-er: Teaching a multi-agent system to triage messy questions.": "Introduces Jev, released on 15 September 2026 as a commercial “System One” model. Unlike generative LLMs, it scores confidence across supplied answer options rather than generating text, making it suited to multiple-choice decisions.",
+      "Why the hype?": "TypeSafe AI benchmarks reportedly show Jev offers competitive classification accuracy at a fraction of leading LLM costs, and it is very fast. The section suggests using it for classification and tool-calling decisions instead of always using an LLM.",
+      "End of story?": "Explains Kahneman’s System One as fast, automatic intuition and System Two as slower, deliberate reasoning, noting they interact. Jev may route requests to tools, but routing is not the same as multistep reasoning, execution, and synthesis; it can be a bouncer, not the whole agent.",
+      "Important Fineprint": "Jev 1.13 reportedly has a 64k-token context window; preview 1.14 supports up to 262k, but is slower and less accurate. Open-source System One models often fine-tune smaller models such as Qwen 3.5:9bn for classification; not all use RLCD. Liquid AI’s d1 is another closed model.",
+      "How should you use Jev then?": "TypeSafe AI cookbooks show Jev handling tasks such as reranking retrieved text; LangChain’s integration includes ModelRoutingMiddleware and AutoModeMiddleware. Use Jev for decisions that need little reasoning and that it can make reliably.",
+      "The idea": "User queries can be abstract, multipart, direct, or poorly written; agents may need clarification, decomposition, or rewriting, though LLMs commonly handle this themselves.",
+      "The tools": "Defines two tools: a forex lookup using Frankfurter’s public API via a Python requests call to its rates endpoint, and a Tavily web search tool. Tavily is configured for five general-topic results, no generated answer, and basic search depth.",
+      "Jev as the bouncer": "Implements QueryEnrichmentMiddleware with LangChain’s before_agent hook, a TypeSafeClassifier, and a default confidence threshold of 0.80. The hook reads the latest human message, classifies it, and dispatches to a handler; it returns None for absent or non-human input, low confidence, or unknown action, otherwise returning a replacement message with the original ID. Handlers use an LLM to rewrite queries while preserving meaning and constraints, decompose them into sub-questions appended to the original query, or prompt the supervisor to ask one concise clarification question. The hook must return a dictionary or None.",
+      "Now for the query classification method": "Describes Jev’s Noul, Choice, and Score primitives: Noul lacks confidence scores, Choice performs classification, and Score handles positions on a spectrum such as pain from 1–5. The middleware uses Choice to select decomposition, direct handling, rewriting, or clarification, with criteria for each action.",
+      "Taking it out for a spin": "Tests classification with GPT-6-Luna configured as the LLM and a query combining the USD–EUR exchange rate with ECB monetary-policy news. Jev labels the two-part request decomposable with confidence 1.0.",
+      "Assembling the multi-agent system": "Wraps Forex_Expert and Web_search subagents, their forex and Tavily tools, and StateBackend in LangChain’s SubAgentMiddleware, which exposes them as supervisor task tools. A SQLite checkpointer stores state; the supervisor agent has no direct tools and uses both middleware components. The example returns a USD–EUR rate near 0.8920 and an ECB policy summary.",
+      "It’s what our traces tell us that’s interesting": "The trace shows Jev classifying a query for decomposition, middleware generating sub-questions, and the supervisor calling specialist agents in parallel and synthesizing results. The supervisor—not Jev—chooses agents and can adaptively verify results with another search.",
+      "How did the Jev-ed agents do for other question types?": "Tests a direct forex question, a poorly written Usain Bolt training query, and gibberish; the agent returns an exchange rate, a relevant training answer, and a clarification prompt.",
+      "How did the baseline do?": "Compares an agent without query-enrichment middleware against the Jev-enabled agent across four query types. For the multipart task, baseline took 2 minutes 21 seconds versus 11.69 seconds with enrichment, about 12× faster; repeated baseline runs remained slower, with the fastest around 1.5 minutes.",
+      "Final thoughts": "Concludes Jev can make fast, inexpensive decisions at selected workflow points rather than replace LLM reasoning. The small experiment found nearly 12× faster completion for one multipart query, but cannot separate Jev’s classification benefit from LLM-generated decomposition."
     }
   }
 }
