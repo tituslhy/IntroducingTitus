@@ -1844,7 +1844,7 @@
     }
   },
   "video-killed-the-radio-star-a-use-case-for-multimodal-rag-cdb7d5ff3062": {
-    "summary": "Builds a multimodal RAG app for a 3Blue1Brown neural-network video by sampling frames, transcribing extracted audio with Whisper, and indexing text and images with LlamaIndex and LanceDB.",
+    "summary": "This article is amazing.",
     "keywords": [
       "multimodal rag",
       "llamaindex",
