@@ -212,6 +212,9 @@
     "living-with-imposter-syndrome-193adff0a825": [
       "working-life"
     ],
+    "making-sense-of-non-fungible-tokens-3788fa49790d": [
+      "blockchain"
+    ],
     "model-context-protocol-hype-or-necessity-998874d95bc6": [
       "agent-patterns",
       "agent-applications"
@@ -323,6 +326,7 @@
     "langchain-a-second-look-6ed720e27fec": true,
     "langchain4j-building-generative-ai-applications-in-java-670ec3d6167d": true,
     "living-with-imposter-syndrome-193adff0a825": true,
+    "making-sense-of-non-fungible-tokens-3788fa49790d": true,
     "model-context-protocol-hype-or-necessity-998874d95bc6": true,
     "nginx-the-single-server-swiss-army-knife-3445197f8f86": true,
     "practice-vs-theory-software-development-at-the-workplace-a73e676e58c8": true,
