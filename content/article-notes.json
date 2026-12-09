@@ -1463,7 +1463,7 @@
     "reviewed": true,
     "sections": {
       "(intro)": "A divider only.",
-      "The curious tale of how a JPEG can cost more than a house": "Introduces NFTs through Bored Apes digital artwork: a 10,000-image collection whose works sold for $24.4 million collectively and whose #8817 sold for $3.4 million. Asks whether saving a copy makes you the owner and links to the article’s GitHub code.",
+      "The curious tale of how a JPEG can cost more than a house": "Introduces NFTs through the Bored Apes, a 10,000-image collection: a set of them sold for $24.4 million at auction, and #8817 alone for $3.4 million. Asks whether saving a copy makes you the owner and links to the article’s GitHub code.",
       "But first, what does fungible mean": "Defines fungible as interchangeable, using $10 notes as an example; wallets, diplomas, certificates and phones illustrate non-fungible things. A token is fungible or non-fungible depending on whether swapping it leaves you with the same thing.",
       "The value of an NFT": "Explains that an NFT’s value is not an exclusive image: the token distinguishes itself from others and records ownership on a blockchain.",
       "The original creator of the NFT might get a cut, too": "Introduces creator royalties on secondary NFT sales: a 5% royalty on 10 ETH allocates 0.5 ETH to the creator and 9.5 ETH to the seller before marketplace fees.",
