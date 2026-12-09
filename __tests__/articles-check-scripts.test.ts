@@ -162,6 +162,35 @@ describe('claude-usage.sh', () => {
     });
   });
 
+  it('a rejected event that the run got past is a warning, not a limit, with the reset in SGT', () => {
+    const out = usage(undefined, REJECTED_THEN_OK);
+    expect({ state: out.state, startsRight: out.detail.startsWith('Claude usage hit the') }).toEqual({
+      state: 'warning',
+      startsRight: true,
+    });
+    expect(out.detail).toBe(
+      `Claude usage hit the 5-hour session limit during the run, which still finished; it resets ${RESETS_AT_SGT}.`,
+    );
+  });
+
+  it('a rejected event followed by an error result is a limit', () => {
+    const exec = JSON.stringify([
+      { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rate_limit_type: 'five_hour', resets_at: RESETS_AT_S } },
+      { type: 'result', is_error: true, result: 'Something broke' },
+    ]);
+    expect(usage(undefined, exec)).toMatchObject({
+      state: 'limit',
+      detail: `Claude usage limit reached (5-hour session limit, resets ${RESETS_AT_SGT}).`,
+    });
+  });
+
+  it('a rejected event with no result at all is a limit', () => {
+    const exec = JSON.stringify([
+      { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rate_limit_type: 'five_hour', resets_at: RESETS_AT_S } },
+    ]);
+    expect(usage(undefined, exec).state).toBe('limit');
+  });
+
   it('reads a 429 error result as a limit, quoting the result text', () => {
     const exec = JSON.stringify([
       { type: 'result', is_error: true, api_error_status: 429, result: 'API Error: 429 slow down' },
@@ -438,6 +467,10 @@ const WARNING_USAGE = JSON.stringify([
     rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'five_hour', utilization: 0.9, resets_at: RESETS_AT_S },
   },
 ]);
+const REJECTED_THEN_OK = JSON.stringify([
+  { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rate_limit_type: 'five_hour', resets_at: RESETS_AT_S } },
+  { type: 'result', is_error: false, result: 'done' },
+]);
 const FINDING = {
   where: 'Alpha summary',
   note_says: 'Launched in 2020',
@@ -513,12 +546,25 @@ describe('report.sh', () => {
     expect(r.body).not.toContain('to look at');
   });
 
-  it('says the check was skipped and exits 1 on a usage limit, even when structured output is valid', () => {
-    const r = report({ structured: STRUCTURED_CLEAR, exec: LIMIT_USAGE });
-    expect({ status: r.result.status, skipped: r.body.includes('Checker skipped: Claude usage limit reached (5-hour session limit, resets Tue 08 Dec 08:00 SGT).') }).toEqual({
-      status: 1,
-      skipped: true,
-    });
+  it.each([
+    ['a rejected event the run got past', REJECTED_THEN_OK],
+    ['a rejected event and no result', LIMIT_USAGE],
+  ])('a valid answer with %s is still reported: findings shown, no "Checker skipped", exit 0', (_label, exec) => {
+    const r = report({ structured: STRUCTURED_WITH_FINDING, exec });
+    expect({
+      status: r.result.status,
+      findings: r.body.includes('1 to look at:'),
+      skipped: r.body.includes('Checker skipped'),
+      notChecked: r.body.includes('Not checked'),
+    }).toEqual({ status: 0, findings: true, skipped: false, notChecked: false });
+  });
+
+  it('says the check was skipped and exits 1 on a usage limit with no structured output', () => {
+    const r = report({ structured: '', exec: LIMIT_USAGE });
+    expect({
+      status: r.result.status,
+      skipped: r.body.includes('Checker skipped: Claude usage limit reached (5-hour session limit, resets Tue 08 Dec 08:00 SGT).'),
+    }).toEqual({ status: 1, skipped: true });
     expect(r.body).not.toContain('everything matches');
     expect(r.body).toContain('Re-run failed jobs');
   });
@@ -574,6 +620,55 @@ describe('report.sh', () => {
       status: 0,
       ghArgs: [],
       summaryHasBody: true,
+    });
+  });
+
+  it('names a slug the answer leaves out ("Not checked: b") and exits 1', () => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE, slugs: 'alpha-post,b' });
+    expect({ status: r.result.status, notChecked: r.body.includes('Not checked: b.') }).toEqual({
+      status: 1,
+      notChecked: true,
+    });
+    expect(r.summary).toContain('Not checked: b.');
+  });
+
+  it('an empty articles array leaves every slug unchecked: exits 1', () => {
+    const r = report({ structured: '{"articles":[]}', exec: OK_USAGE });
+    expect({ status: r.result.status, notChecked: r.body.includes('Not checked: alpha-post.') }).toEqual({
+      status: 1,
+      notChecked: true,
+    });
+  });
+
+  it('treats findings: null as no findings: everything matches, exit 0', () => {
+    const structured = JSON.stringify({ articles: [{ slug: 'alpha-post', notes_checked: 3, findings: null }] });
+    const r = report({ structured, exec: OK_USAGE });
+    expect({ status: r.result.status, clear: r.body.includes('everything matches the article.') }).toEqual({
+      status: 0,
+      clear: true,
+    });
+  });
+
+  it('collapses a newline in model text to one line and defuses an @mention with a zero-width space', () => {
+    const structured = JSON.stringify({
+      articles: [
+        {
+          slug: 'alpha-post',
+          notes_checked: 1,
+          findings: [{ where: 'Alpha summary', note_says: 'first line\nsecond @titus', article_says: 'x', problem: 'y' }],
+        },
+      ],
+    });
+    const r = report({ structured, exec: OK_USAGE });
+    const noteLine = r.body.split('\n').find((l) => l.includes('the note says')) ?? '';
+    expect({
+      status: r.result.status,
+      noteLine,
+      rawMention: /@(?!​)/.test(r.body),
+    }).toEqual({
+      status: 0,
+      noteLine: '- **Alpha summary**: the note says "first line second @​titus".',
+      rawMention: false,
     });
   });
 

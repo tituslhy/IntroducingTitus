@@ -311,6 +311,10 @@ describe('articles-sync workflow', () => {
       });
     });
 
+    it('check job passes the practice slug (pretend_new) to the checker as slugs', () => {
+      expect(jobsOf()[CHECK_JOB]?.with?.slugs).toBe('${{ inputs.pretend_new }}');
+    });
+
     it('sync job exposes the PR number from the Open the PR step', () => {
       const openPr = stepById('pr');
       expect({

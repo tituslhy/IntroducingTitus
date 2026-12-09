@@ -10,9 +10,11 @@
 #   state=ok|warning|limit|unknown
 #   detail=<one sentence for a comment, or empty>
 #
-# limit:   a rate_limit_event was "rejected", or the run ended on an error
-#          that reads like a usage limit (or HTTP 429).
-# warning: Claude said the allowance is close ("allowed_warning").
+# limit:   the run failed (or never answered) after a rate_limit_event was
+#          "rejected", or it ended on an error that reads like a usage limit
+#          (or HTTP 429).
+# warning: Claude said the allowance is close ("allowed_warning"), or a limit
+#          was hit mid-run (say, Opus) but the run still finished.
 # unknown: no execution file to read.
 # Never fails: a file it can't parse counts as unknown.
 set -uo pipefail
@@ -49,13 +51,17 @@ out="$(jq -r '
   | ($events | map(select(.status == "allowed_warning")) | last) as $near
   | ($m | map(select(.type? == "result")) | last // {}) as $r
   | (($r.result // "") | tostring) as $text
-  | if $hit != null then
+  | ($r == {} or $r.is_error == true) as $failed
+  | if $hit != null and $failed then
       "limit\tClaude usage limit reached (\($hit.rate_limit_type | kind)\(
         ($hit.resets_at | sgt) as $t | if $t then ", resets \($t)" else "" end))."
     elif ($r.is_error == true)
          and (($r.api_error_status == 429)
               or ($text | test("hit your [a-z -]*limit|usage limit reached"; "i"))) then
       "limit\tClaude usage limit reached: \($text | .[0:200])"
+    elif $hit != null then
+      "warning\tClaude usage hit the \($hit.rate_limit_type | kind) during the run, which still finished\(
+        ($hit.resets_at | sgt) as $t | if $t then "; it resets \($t)" else "" end)."
     elif $near != null then
       "warning\tClaude usage is close to the \($near.rate_limit_type | kind)\(
         if ($near.utilization | type) == "number"

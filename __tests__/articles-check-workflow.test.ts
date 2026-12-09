@@ -2,6 +2,8 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import os from 'os';
+import { spawnSync } from 'child_process';
 
 // Security-shape guards for the articles check (.github/workflows/articles-check.yml) and the checker's
 // managed permission policy (.github/articles-check/managed-settings.json).
@@ -133,6 +135,11 @@ describe('articles-check workflow', () => {
         secrets: ['CLAUDE_CODE_OAUTH_TOKEN'],
         tokenRequired: true,
       });
+    });
+
+    it('workflow_call has an optional slugs string input, so the sync can name the articles it practises on', () => {
+      expect(callInputs().slugs).toMatchObject({ type: 'string' });
+      expect(callInputs().slugs?.required ?? false).toBe(false);
     });
 
     it('workflow_dispatch offers ref (default articles/sync), pr, slugs, and a sonnet/opus model choice defaulting to sonnet', () => {
@@ -278,6 +285,69 @@ describe('articles-check workflow', () => {
     });
   });
 
+  describe('the nothing-to-check step', () => {
+    const STEP_NAME = 'Nothing to check';
+
+    function nothingStep(): Step {
+      const s = steps().find((x) => x.name === STEP_NAME);
+      if (!s) throw new Error(`no step named "${STEP_NAME}"`);
+      return s;
+    }
+
+    // Runs the step's script the way Actions does (bash -eo pipefail), with a fake gh that logs its argv.
+    function runNothing(pr: string): { status: number | null; calls: string[]; summary: string } {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'));
+      try {
+        const bin = path.join(dir, 'bin');
+        fs.mkdirSync(bin);
+        const calls = path.join(dir, 'calls.log');
+        const summary = path.join(dir, 'summary.md');
+        fs.writeFileSync(path.join(bin, 'gh'), '#!/usr/bin/env bash\nprintf "gh %s\\n" "$*" >> "$CALLS_LOG"\n', {
+          mode: 0o755,
+        });
+        const result = spawnSync('bash', ['-eo', 'pipefail', '-c', nothingStep().run ?? ''], {
+          encoding: 'utf8',
+          env: {
+            PATH: `${bin}:${process.env.PATH ?? ''}`,
+            CALLS_LOG: calls,
+            GITHUB_STEP_SUMMARY: summary,
+            PR: pr,
+            RUN_URL: 'https://example.test/run/1',
+          },
+        });
+        return {
+          status: result.status,
+          calls: fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter((l) => l.length > 0) : [],
+          summary: fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : '',
+        };
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it('comments on the PR only when PR is set, and always writes the same line to the summary', () => {
+      const withPr = runNothing('42');
+      const noPr = runNothing('');
+      expect({
+        withPrStatus: withPr.status,
+        withPrCalls: withPr.calls,
+        noPrStatus: noPr.status,
+        noPrCalls: noPr.calls,
+      }).toEqual({
+        withPrStatus: 0,
+        withPrCalls: [expect.stringMatching(/^gh pr comment 42 --body Checker: nothing to check\. /)],
+        noPrStatus: 0,
+        noPrCalls: [],
+      });
+      expect(withPr.summary).toContain('Checker: nothing to check.');
+      expect(noPr.summary).toContain('Checker: nothing to check.');
+    });
+
+    it('never interpolates a ${{ }} expression in its script (values reach it through env)', () => {
+      expect(/\$\{\{/.test(nothingStep().run ?? '')).toBe(false);
+    });
+  });
+
   describe('the report step', () => {
     it('runs on always() and only when there was something to check', () => {
       const report = steps().find((s) => (s.run ?? '').includes('report.sh'));
@@ -387,8 +457,8 @@ describe('articles-check managed-settings.json', () => {
     expect({ missing: required.filter((r) => !deny.includes(r)) }).toEqual({ missing: [] });
   });
 
-  it('allows reading only the prepared folder', () => {
-    expect(policy().permissions?.allow).toEqual(['Read(.articles-check/**)']);
+  it('allows reading only the prepared folder and the checker instructions', () => {
+    expect(policy().permissions?.allow).toEqual(['Read(.articles-check/**)', 'Read(.github/articles-check/check.md)']);
   });
 
   it('records that the checker runs with the sandbox off (Bash is denied, so the sandbox has nothing to guard)', () => {

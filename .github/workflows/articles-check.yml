@@ -25,6 +25,10 @@ on:
         description: "PR to comment on"
         required: false
         type: string
+      slugs:
+        description: "Articles to check, comma-separated (empty: those the branch adds). The sync passes its practice slug."
+        required: false
+        type: string
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -89,7 +93,10 @@ jobs:
 
       - name: Nothing to check
         if: steps.prepare.outputs.slugs == ''
-        run: echo "This branch adds no articles (or the slugs given aren't in the content files)." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          msg="Checker: nothing to check. This branch adds no articles (or the slugs given aren't in the content files), so the notes weren't checked. Run: $RUN_URL"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$PR" ]]; then gh pr comment "$PR" --body "$msg"; fi
 
       - name: Install the checker's permission policy
         if: steps.prepare.outputs.slugs != ''

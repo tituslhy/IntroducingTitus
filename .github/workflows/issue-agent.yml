@@ -62,6 +62,8 @@ jobs:
         run: |
           sed "s/__ISSUE__/${ISSUE}/g" ".github/issue-agent/managed-settings.${TRACK}.json" > "$RUNNER_TEMP/managed-settings.json"
           sudo install -D -m 0644 "$RUNNER_TEMP/managed-settings.json" /etc/claude-code/managed-settings.json
+          # The bug agent may check out an older agent/issue-N-* branch: keep the usage reader from this commit.
+          cp .github/shared/claude-usage.sh "$RUNNER_TEMP/claude-usage.sh"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -94,9 +96,11 @@ jobs:
       - name: Check Claude usage
         id: usage
         if: always()
+        # Never the cause of a "stopped" notice by itself.
+        continue-on-error: true
         env:
           EXEC: ${{ steps.claude.outputs.execution_file }}
-        run: bash .github/shared/claude-usage.sh "${EXEC:-}" >> "$GITHUB_OUTPUT"
+        run: bash "$RUNNER_TEMP/claude-usage.sh" "${EXEC:-}" >> "$GITHUB_OUTPUT"
 
       - name: Tell Titus the run stopped
         if: failure() || cancelled() || steps.usage.outputs.state == 'limit'

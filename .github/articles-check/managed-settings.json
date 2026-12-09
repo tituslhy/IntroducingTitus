@@ -2,7 +2,8 @@
   "allowManagedPermissionRulesOnly": true,
   "permissions": {
     "allow": [
-      "Read(.articles-check/**)"
+      "Read(.articles-check/**)",
+      "Read(.github/articles-check/check.md)"
     ],
     "deny": [
       "Read(**/.env)",

@@ -125,6 +125,7 @@ type Step = {
   env?: Record<string, string>;
   with?: Record<string, string>;
   'timeout-minutes'?: number;
+  'continue-on-error'?: boolean;
 };
 type Concurrency = { group?: string; 'cancel-in-progress'?: boolean };
 type Job = {
@@ -603,21 +604,23 @@ describe('issue-agent usage step and notices', () => {
     return s;
   }
 
-  it('the usage step runs always() right after claude and reads its execution file through env', () => {
+  it('the usage step runs always() right after claude, runs the copy with continue-on-error, and reads its execution file through env', () => {
     const idx = steps().findIndex((s) => s.id === 'usage');
     const usage = usageStep();
     expect({
       afterClaude: idx === claudeIndex() + 1,
       always: (usage.if ?? '') === 'always()',
       exec: usage.env?.EXEC,
-      runsSharedScript: (usage.run ?? '').includes(`bash ${USAGE_SCRIPT}`),
+      runsCopy: (usage.run ?? '').includes('bash "$RUNNER_TEMP/claude-usage.sh"'),
+      continueOnError: usage['continue-on-error'] === true,
       writesOutputs: (usage.run ?? '').includes('>> "$GITHUB_OUTPUT"'),
       interpolatesInRun: /\$\{\{/.test(usage.run ?? ''),
     }).toEqual({
       afterClaude: true,
       always: true,
       exec: '${{ steps.claude.outputs.execution_file }}',
-      runsSharedScript: true,
+      runsCopy: true,
+      continueOnError: true,
       writesOutputs: true,
       interpolatesInRun: false,
     });
@@ -706,7 +709,19 @@ describe('issue-agent usage step and notices', () => {
   });
 
   it('the usage step does not run on the warning or limit notices themselves (no second usage read)', () => {
-    const readers = steps().filter((s) => (s.run ?? '').includes(USAGE_SCRIPT));
+    const readers = steps().filter((s) =>
+      (s.run ?? '').split('\n').some((l) => /^\s*bash\b.*claude-usage\.sh/.test(l)),
+    );
     expect(readers.map((s) => s.id)).toEqual(['usage']);
+  });
+
+  it('the policy step copies the usage script to RUNNER_TEMP before the claude step runs', () => {
+    const copy = steps().find((s) => (s.run ?? '').includes('cp .github/shared/claude-usage.sh "$RUNNER_TEMP/claude-usage.sh"'));
+    const policyStep = steps().find((s) => (s.run ?? '').includes('/etc/claude-code/managed-settings.json'));
+    expect({
+      found: copy !== undefined,
+      before: copy !== undefined && steps().indexOf(copy) < claudeIndex(),
+      samePolicyStep: copy !== undefined && copy === policyStep,
+    }).toEqual({ found: true, before: true, samePolicyStep: true });
   });
 });

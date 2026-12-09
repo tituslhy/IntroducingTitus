@@ -205,5 +205,8 @@ jobs:
     with:
       ref: ${{ needs.sync.outputs.branch }}
       pr: ${{ needs.sync.outputs.pr }}
+      # A practice run rewrites an article that may already have a feed post on main, which the branch diff
+      # wouldn't count as added: name it. Empty on real runs, so the checker finds the new articles itself.
+      slugs: ${{ inputs.pretend_new }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
