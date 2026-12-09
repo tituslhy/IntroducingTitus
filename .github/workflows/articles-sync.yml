@@ -201,7 +201,8 @@ jobs:
     needs: sync
     if: always() && needs.sync.outputs.pr != ''
     permissions:
-      contents: read
+      # write: the checker pushes its corrected notes to the PR's branch.
+      contents: write
       pull-requests: write
     uses: ./.github/workflows/articles-check.yml
     with:

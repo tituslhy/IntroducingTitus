@@ -195,18 +195,18 @@ describe('articles-check workflow', () => {
       }).toEqual({ persist: false, ref: '${{ inputs.ref }}' });
     });
 
-    it('the job token is exactly contents read and pull-requests write', () => {
+    it('the workflow grants no token scope; the job holds exactly contents write and pull-requests write', () => {
       expect({ top: wf.permissions, job: job().permissions }).toEqual({
-        top: { contents: 'read', 'pull-requests': 'write' },
-        job: undefined,
+        top: {},
+        job: { contents: 'write', 'pull-requests': 'write' },
       });
     });
 
-    it('the checker action gets github.token only as its github_token input; GH_TOKEN is the job-wide report token', () => {
-      // The checker runs with github.token as the action's github_token; GH_TOKEN is set job-wide for report.sh.
-      const claude = stepById('claude');
-      expect(claude.with?.github_token).toBe('${{ github.token }}');
-      expect(job().env?.GH_TOKEN).toBe('${{ github.token }}');
+    it('the checker action gets github.token only as its github_token input, and GH_TOKEN is not in the job env', () => {
+      expect({
+        claudeInput: stepById('claude').with?.github_token,
+        jobEnvHasToken: 'GH_TOKEN' in (job().env ?? {}),
+      }).toEqual({ claudeInput: '${{ github.token }}', jobEnvHasToken: false });
     });
   });
 
@@ -270,6 +270,20 @@ describe('articles-check workflow', () => {
         notesCheckedType: 'integer',
         findingsType: 'array',
       });
+    });
+
+    it('each finding requires where, note_says, article_says, problem and fix (the checker must give a correction)', () => {
+      const match = /--json-schema '(\{.*\})'/.exec(claudeArgs());
+      const schema = JSON.parse(match?.[1] ?? 'null') as {
+        properties?: { articles?: { items?: { properties?: { findings?: { items?: { required?: string[] } } } } } };
+      };
+      expect(schema.properties?.articles?.items?.properties?.findings?.items?.required).toEqual([
+        'where',
+        'note_says',
+        'article_says',
+        'problem',
+        'fix',
+      ]);
     });
 
     it('the prompt names only the check file and the slugs the prepare step printed', () => {
@@ -430,9 +444,149 @@ describe('articles-check workflow', () => {
     });
   });
 
-  it('header comment says the check is advisory and runs on the Claude subscription', () => {
+  describe('applying, testing and pushing the corrections', () => {
+    const scriptOf = (id: string): string => stepById(id).run ?? '';
+    const idxOf = (id: string): number => steps().findIndex((s) => s.id === id);
+    const ghTokenSteps = (): string[] => steps().filter((s) => 'GH_TOKEN' in (s.env ?? {})).map((s) => s.id ?? s.name ?? '?');
+
+    it('the job env has no GH_TOKEN; only the steps that comment or push carry it', () => {
+      expect({ jobEnv: 'GH_TOKEN' in (job().env ?? {}), steps: ghTokenSteps() }).toEqual({
+        jobEnv: false,
+        steps: ['Nothing to check', 'push', 'Report'],
+      });
+    });
+
+    it('the claude step and the test step have no GH_TOKEN in their environment', () => {
+      expect({
+        claude: 'GH_TOKEN' in (stepById('claude').env ?? {}),
+        test: 'GH_TOKEN' in (stepById('test').env ?? {}),
+      }).toEqual({ claude: false, test: false });
+    });
+
+    it('the test step runs only when something was applied, and refuses main before installing or running anything', () => {
+      const run = scriptOf('test');
+      expect({
+        if: stepById('test').if,
+        mainGuard: run.indexOf('"$REF" == "main"') >= 0 && run.indexOf('"$REF" == "main"') < run.indexOf('npm ci'),
+        notOnMain: run.includes('result=not_on_main'),
+      }).toEqual({
+        if: 'steps.apply.outputs.applied > 0',
+        mainGuard: true,
+        notOnMain: true,
+      });
+    });
+
+    it('the test step installs without scripts and runs the related jest tests, and says ok, tests_failed or not_on_main', () => {
+      const run = scriptOf('test');
+      expect({
+        install: run.includes('npm ci --ignore-scripts'),
+        jest: run.includes('npx jest --findRelatedTests lib/articles.ts content/articles.json content/article-notes.json'),
+        results: ['result=ok', 'result=tests_failed', 'result=not_on_main'].filter((r) => !run.includes(r)),
+        outputs: run.includes('echo "result=$result" >> "$GITHUB_OUTPUT"'),
+      }).toEqual({ install: true, jest: true, results: [], outputs: true });
+    });
+
+    it('the test step restores content/ unless the result is ok, so a failed test leaves nothing to push', () => {
+      expect(scriptOf('test')).toMatch(/if \[\[ "\$result" != ok \]\]; then git checkout -q -- content\/; fi/);
+    });
+
+    it('the push step runs only after the test step reports ok', () => {
+      expect(stepById('push').if).toBe("steps.test.outputs.result == 'ok'");
+      expect(idxOf('test')).toBeLessThan(idxOf('push'));
+    });
+
+    it('the push step carries the token and the applied count through env, and never interpolates an expression', () => {
+      const push = stepById('push');
+      expect({
+        token: push.env?.GH_TOKEN,
+        count: push.env?.APPLIED_COUNT,
+        expressions: /\$\{\{/.test(scriptOf('push')),
+      }).toEqual({ token: '${{ github.token }}', count: '${{ steps.apply.outputs.applied }}', expressions: false });
+    });
+
+    it('the push step guards main again before it commits or pushes', () => {
+      const run = scriptOf('push');
+      const guard = run.indexOf('"$REF" == "main"');
+      expect({
+        guardPresent: guard >= 0,
+        beforeCommit: guard >= 0 && guard < run.indexOf('git commit'),
+        beforePush: guard >= 0 && guard < run.indexOf('git -c http'),
+        nothingPushesToMain: ['git push origin main', 'HEAD:main'].filter((p) => raw.includes(p)),
+        refFromEnv: job().env?.REF,
+      }).toEqual({
+        guardPresent: true,
+        beforeCommit: true,
+        beforePush: true,
+        nothingPushesToMain: [],
+        refFromEnv: '${{ inputs.ref }}',
+      });
+    });
+
+    it('the push goes to the branch the job checked out, with the token only on that one command', () => {
+      const run = scriptOf('push');
+      expect({
+        pushesToRef: run.includes('push -q origin "HEAD:refs/heads/$REF"'),
+        tokenOnlyOnPush: run.split('\n').filter((l) => l.includes('extraheader')).length,
+        checkoutPersists: stepUsing('actions/checkout@').with?.['persist-credentials'],
+      }).toEqual({ pushesToRef: true, tokenOnlyOnPush: 1, checkoutPersists: false });
+    });
+
+    it('the push step is the only step that pushes', () => {
+      const pushers = steps()
+        .filter((s) => /\bgit\b[^\n]*\bpush\b/.test(s.run ?? '') || /extraheader/.test(s.run ?? ''))
+        .map((s) => s.id ?? s.name ?? '?');
+      expect(pushers).toEqual(['push']);
+    });
+
+    it('the commit stages only the two content files the corrections touch', () => {
+      const run = scriptOf('push');
+      expect(run).toContain('git add content/articles.json content/article-notes.json');
+      expect(run).not.toMatch(/git add (-A|--all|\.(\s|$))/);
+    });
+
+    it('the claude step comes before the apply, test and push steps', () => {
+      const claude = idxOf('claude');
+      expect({
+        apply: idxOf('apply') > claude,
+        test: idxOf('test') > claude,
+        push: idxOf('push') > claude,
+      }).toEqual({ apply: true, test: true, push: true });
+    });
+
+    it('apply runs only when the checker produced an answer', () => {
+      expect(stepById('apply').if).toBe(
+        "always() && steps.prepare.outputs.slugs != '' && steps.claude.outputs.structured_output != ''",
+      );
+    });
+
+    it('the report reads the push result, or the test result when nothing was pushed', () => {
+      const report = steps().find((s) => (s.run ?? '').includes('report.sh'));
+      expect(report?.env?.PUSH_RESULT).toBe('${{ steps.push.outputs.result || steps.test.outputs.result }}');
+    });
+
+    it('the apply step gets the checker answer and the slugs through env, and writes its results outside the repo', () => {
+      const apply = stepById('apply');
+      expect({
+        structured: apply.env?.STRUCTURED,
+        slugs: apply.env?.SLUGS,
+        out: apply.run,
+      }).toEqual({
+        structured: '${{ steps.claude.outputs.structured_output }}',
+        slugs: '${{ steps.prepare.outputs.slugs }}',
+        out: 'OUT="$RUNNER_TEMP/articles-check-applied.json" node .github/articles-check/apply.mjs >> "$GITHUB_OUTPUT"',
+      });
+    });
+
+    it('the apply, test and push scripts interpolate no ${{ }} expression (values travel through env)', () => {
+      const offending = ['apply', 'test', 'push'].filter((id) => /\$\{\{/.test(scriptOf(id)));
+      expect(offending).toEqual([]);
+    });
+  });
+
+  it('header comment says the check never blocks the PR, pushes never go to main, and it runs on the Claude subscription', () => {
     const comments = raw.split('\n').filter((l) => l.startsWith('#')).join('\n');
-    expect(comments).toMatch(/Advisory only/);
+    expect(comments).toMatch(/never blocks the PR/);
+    expect(comments).toMatch(/never main/);
     expect(comments).toMatch(/CLAUDE_CODE_OAUTH_TOKEN/);
     expect(bodyText()).toContain('name: Articles check');
   });

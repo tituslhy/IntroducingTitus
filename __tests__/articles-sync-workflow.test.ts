@@ -306,8 +306,8 @@ describe('articles-sync workflow', () => {
       }).toEqual({ syncDisallowed: [], checkDisallowed: [], bulkAccess: [] });
     });
 
-    it('check job token permissions are exactly contents read and pull-requests write', () => {
-      expect(jobsOf()[CHECK_JOB]?.permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
+    it('check job token permissions are exactly contents write and pull-requests write (it pushes the corrected notes)', () => {
+      expect(jobsOf()[CHECK_JOB]?.permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
     });
 
     it('check job calls the reusable articles check, only after sync, and only when sync opened a PR', () => {

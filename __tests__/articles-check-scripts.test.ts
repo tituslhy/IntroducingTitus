@@ -8,6 +8,7 @@ import { spawnSync, type SpawnSyncReturns } from 'child_process';
 //   .github/shared/claude-usage.sh      (also used by the issue agent)
 //   .github/articles-check/prepare.sh   (writes .articles-check/<slug>/ for the checker)
 //   .github/articles-check/report.sh    (turns the checker's output into a PR comment)
+//   .github/articles-check/apply.mjs    (writes the checker's verified corrections into the content files)
 // Each script runs under bash with fake `gh` / `git` binaries first on PATH, which log their argv to CALLS_LOG.
 
 type Result = SpawnSyncReturns<string>;
@@ -490,6 +491,8 @@ type ReportOpts = {
   pr?: string;
   slugs?: string;
   model?: string;
+  applied?: string; // what apply.mjs wrote to APPLIED (omitted: no file)
+  pushResult?: string;
 };
 
 function report(opts: ReportOpts): { result: Result; dir: string; summary: string; body: string; ghArgs: string[] } {
@@ -499,7 +502,11 @@ function report(opts: ReportOpts): { result: Result; dir: string; summary: strin
   fs.mkdirSync(runnerTemp);
   const summaryFile = path.join(dir, 'summary.md');
   fs.writeFileSync(summaryFile, '');
+  const appliedFile = path.join(dir, 'applied.json');
+  if (opts.applied !== undefined) fs.writeFileSync(appliedFile, opts.applied);
   const result = runBash(repoPath('.github/articles-check/report.sh'), [], dir, {
+    APPLIED: appliedFile,
+    PUSH_RESULT: opts.pushResult ?? '',
     STRUCTURED: opts.structured ?? '',
     EXEC: execFile,
     PR: opts.pr ?? '',
@@ -689,5 +696,625 @@ describe('report.sh', () => {
     const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE, pr });
     expect({ status: r.result.status, ghArgs: r.ghArgs, body: r.body }).toEqual({ status: 2, ghArgs: [], body: '' });
     expect(r.result.stderr).toContain('PR must be a number');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// report.sh: corrections the checker pushed (or could not push)
+// ---------------------------------------------------------------------------
+
+const FIX_FINDING = { ...FINDING, fix: 'Launched in 2021.' };
+const STRUCTURED_WITH_FIX = JSON.stringify({
+  articles: [{ slug: 'alpha-post', notes_checked: 3, findings: [FIX_FINDING] }],
+});
+const APPLIED_FIXED = JSON.stringify({
+  'alpha-post': [{ status: 'fixed', before: 'Alpha launched in 2020.', after: 'Alpha launched in 2021.' }],
+});
+const APPLIED_SUGGESTED = (reason: string) => JSON.stringify({ 'alpha-post': [{ status: 'suggested', reason }] });
+
+describe('report.sh with corrections', () => {
+  afterEach(() => {
+    for (const dir of madeDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('pushed: a fixed note shows what it was and what it is now, and the header says it was pushed', () => {
+    const r = report({ structured: STRUCTURED_WITH_FIX, exec: OK_USAGE, applied: APPLIED_FIXED, pushResult: 'pushed' });
+    expect({ status: r.result.status, stderr: r.result.stderr }).toEqual({ status: 0, stderr: '' });
+    expect(r.body).toContain('**alpha-post**: checked 3 notes, fixed 1 note (pushed to this branch; merging approves them):');
+    expect(r.body).toContain('- **Alpha summary**: fixed.\n  Was: "Alpha launched in 2020."\n  Now: "Alpha launched in 2021."');
+    expect(r.body).toContain('Why: The year is wrong. The article: "Launched in 2021".');
+    expect(r.body).not.toContain('to look at');
+    expect(r.body).not.toContain('Suggested:');
+  });
+
+  it('pushed with one fixed and one that could not be applied: both headers and both entries', () => {
+    const structured = JSON.stringify({
+      articles: [
+        {
+          slug: 'alpha-post',
+          notes_checked: 3,
+          findings: [FIX_FINDING, { ...FINDING, where: 'Other', note_says: 'Other 2020', fix: 'Other 2021.' }],
+        },
+      ],
+    });
+    const applied = JSON.stringify({
+      'alpha-post': [
+        { status: 'fixed', before: 'Alpha launched in 2020.', after: 'Alpha launched in 2021.' },
+        { status: 'suggested', reason: "the words it quoted aren't in that note" },
+      ],
+    });
+    const r = report({ structured, exec: OK_USAGE, applied, pushResult: 'pushed' });
+    expect({
+      status: r.result.status,
+      header: r.body.includes('**alpha-post**: checked 3 notes, fixed 1 note (pushed to this branch), 1 to look at:'),
+      open: r.body.includes(
+        '- **Other**: the note says "Other 2020".\n  The article: "Launched in 2021".\n  The year is wrong.\n  Suggested: "Other 2021." (not applied: the words it quoted aren\'t in that note).',
+      ),
+    }).toEqual({ status: 0, header: true, open: true });
+  });
+
+  it.each([
+    ['tests_failed', 'the article tests failed with it, so nothing was pushed'],
+    ['push_failed', 'the push to this branch failed'],
+    ['not_on_main', 'the checker never pushes to main'],
+    ['', 'it could not be applied'],
+  ])('push result "%s": the fix is a suggestion with the reason, never shown as fixed', (pushResult, reason) => {
+    const r = report({ structured: STRUCTURED_WITH_FIX, exec: OK_USAGE, applied: APPLIED_FIXED, pushResult });
+    expect({
+      status: r.result.status,
+      suggested: r.body.includes(`Suggested: "Launched in 2021." (not applied: ${reason}).`),
+      headerOpen: r.body.includes('**alpha-post**: checked 3 notes, 1 to look at:'),
+      shownAsFixed: r.body.includes('Was:') || r.body.includes('fixed 1 note'),
+    }).toEqual({ status: 0, suggested: true, headerOpen: true, shownAsFixed: false });
+  });
+
+  it('a missing APPLIED file: every finding is a suggestion with the reason, even when the push succeeded', () => {
+    const r = report({ structured: STRUCTURED_WITH_FIX, exec: OK_USAGE, pushResult: 'pushed' });
+    expect({
+      status: r.result.status,
+      suggested: r.body.includes('Suggested: "Launched in 2021." (not applied: it could not be applied).'),
+      shownAsFixed: r.body.includes('Was:'),
+    }).toEqual({ status: 0, suggested: true, shownAsFixed: false });
+  });
+
+  it('a malformed APPLIED file is treated as missing, not as a crash', () => {
+    const r = report({ structured: STRUCTURED_WITH_FIX, exec: OK_USAGE, applied: 'not json', pushResult: 'pushed' });
+    expect({
+      status: r.result.status,
+      suggested: r.body.includes('(not applied: it could not be applied).'),
+    }).toEqual({ status: 0, suggested: true });
+  });
+
+  it('a suggestion the checker wrote with an @mention is defused in the Suggested line', () => {
+    const structured = JSON.stringify({
+      articles: [{ slug: 'alpha-post', notes_checked: 3, findings: [{ ...FINDING, fix: 'Launched in 2021, per @titus.' }] }],
+    });
+    const r = report({ structured, exec: OK_USAGE, applied: APPLIED_SUGGESTED('the words it quoted aren\'t in that note'), pushResult: 'pushed' });
+    const suggested = r.body.split('\n').find((l) => l.includes('Suggested:')) ?? '';
+    expect({ status: r.result.status, suggested, rawMention: /@(?!​)/.test(r.body) }).toEqual({
+      status: 0,
+      suggested: '  Suggested: "Launched in 2021, per @​titus." (not applied: the words it quoted aren\'t in that note).',
+      rawMention: false,
+    });
+  });
+
+  it('an @mention in a corrected note is defused in the Now line too', () => {
+    const structured = JSON.stringify({
+      articles: [{ slug: 'alpha-post', notes_checked: 3, findings: [{ ...FINDING, fix: 'Launched in 2021 by @titus.' }] }],
+    });
+    const applied = JSON.stringify({
+      'alpha-post': [{ status: 'fixed', before: 'Alpha launched in 2020.', after: 'Launched in 2021 by @titus.' }],
+    });
+    const r = report({ structured, exec: OK_USAGE, applied, pushResult: 'pushed' });
+    expect({
+      status: r.result.status,
+      now: r.body.split('\n').find((l) => l.includes('Now:')) ?? '',
+      rawMention: /@(?!​)/.test(r.body),
+    }).toEqual({ status: 0, now: '  Now: "Launched in 2021 by @​titus."', rawMention: false });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// apply.mjs: writes the checker's verified corrections into the content files
+// ---------------------------------------------------------------------------
+
+type ContentDoc = Record<string, unknown>;
+type ApplyOpts = {
+  notes?: unknown;
+  articles?: unknown;
+  rawNotes?: string;
+  rawArticles?: string;
+  structured?: string;
+  slugs?: string;
+};
+type ApplyRun = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  notesIn: string;
+  articlesIn: string;
+  notesOut: string;
+  articlesOut: string;
+  notes: Record<string, ContentDoc>;
+  articles: Array<Record<string, unknown>>;
+  results: Record<string, Array<Record<string, unknown>>> | undefined;
+  outRaw: string | undefined;
+};
+
+const APPLY_SCRIPT = '.github/articles-check/apply.mjs';
+const SLUG = 'alpha-post';
+const jsonFile = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+
+const BASE_NOTES: Record<string, ContentDoc> = {
+  'alpha-post': {
+    summary: 'Alpha launched in 2020 for $5.',
+    keywords: ['alpha'],
+    reviewed: true,
+    sections: { '(intro)': 'Contains only a divider.', Pricing: 'Costs $5 a month.', History: 'Founded in 2019.' },
+  },
+  'beta-post': {
+    summary: 'Beta ships in March.',
+    keywords: ['beta'],
+    reviewed: true,
+    sections: { Dates: 'Ships in March.' },
+  },
+};
+const BASE_ARTICLES: Array<Record<string, unknown>> = [
+  {
+    slug: 'alpha-post',
+    title: 'Alpha',
+    summary: 'Alpha launched in 2020 for $5.',
+    sectionNotes: { '(intro)': 'Contains only a divider.', Pricing: 'Costs $5 a month.', History: 'Founded in 2019.' },
+  },
+  { slug: 'beta-post', title: 'Beta', summary: 'Beta ships in March.', sectionNotes: { Dates: 'Ships in March.' } },
+];
+
+function finding(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    where: 'Pricing',
+    note_says: 'Costs $5',
+    article_says: 'costs $6 a month',
+    problem: 'The price is wrong.',
+    fix: 'Costs $6 a month.',
+    ...over,
+  };
+}
+
+function answer(findings: Array<Record<string, unknown>>, slug = SLUG): string {
+  return JSON.stringify({ articles: [{ slug, notes_checked: 3, findings }] });
+}
+
+function applyRun(opts: ApplyOpts = {}): ApplyRun {
+  const dir = makeSandbox();
+  const content = path.join(dir, 'content');
+  fs.mkdirSync(content);
+  const notesIn = opts.rawNotes ?? jsonFile(opts.notes ?? BASE_NOTES);
+  const articlesIn = opts.rawArticles ?? jsonFile(opts.articles ?? BASE_ARTICLES);
+  fs.writeFileSync(path.join(content, 'article-notes.json'), notesIn);
+  fs.writeFileSync(path.join(content, 'articles.json'), articlesIn);
+  const out = path.join(dir, 'applied.json');
+  const result = spawnSync(process.execPath, [repoPath(APPLY_SCRIPT)], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 20000,
+    env: {
+      CONTENT: content,
+      OUT: out,
+      SLUGS: opts.slugs ?? SLUG,
+      STRUCTURED: opts.structured ?? '',
+      TMPDIR: process.env.TMPDIR ?? os.tmpdir(),
+      NODE_ENV: 'test',
+    },
+  });
+  const notesOut = fs.readFileSync(path.join(content, 'article-notes.json'), 'utf8');
+  const articlesOut = fs.readFileSync(path.join(content, 'articles.json'), 'utf8');
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    notesIn,
+    articlesIn,
+    notesOut,
+    articlesOut,
+    notes: JSON.parse(notesOut),
+    articles: JSON.parse(articlesOut),
+    results: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : undefined,
+    outRaw: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : undefined,
+  };
+}
+
+/** How many lines differ between two files of the same length (-1 when the line count changed). */
+function changedLines(before: string, after: string): number {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  if (a.length !== b.length) return -1;
+  return a.filter((line, i) => line !== b[i]).length;
+}
+
+function unchanged(run: ApplyRun): boolean {
+  return run.notesOut === run.notesIn && run.articlesOut === run.articlesIn;
+}
+
+describe('apply.mjs', () => {
+  afterEach(() => {
+    for (const dir of madeDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fixes a summary in both files, one line changed in each, and reports it as fixed with before and after', () => {
+    const run = applyRun({
+      structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]),
+    });
+    expect({
+      status: run.status,
+      stdout: run.stdout.trim(),
+      notesSummary: run.notes[SLUG]?.summary,
+      articlesSummary: run.articles[0]?.summary,
+      diffs: [changedLines(run.notesIn, run.notesOut), changedLines(run.articlesIn, run.articlesOut)],
+      results: run.results,
+    }).toEqual({
+      status: 0,
+      stdout: 'applied=1',
+      notesSummary: 'Alpha launched in 2021 for $5.',
+      articlesSummary: 'Alpha launched in 2021 for $5.',
+      diffs: [1, 1],
+      results: {
+        [SLUG]: [
+          { status: 'fixed', before: 'Alpha launched in 2020 for $5.', after: 'Alpha launched in 2021 for $5.' },
+        ],
+      },
+    });
+  });
+
+  it('fixes a section note in both files identically, leaves the other sections alone, and changes one line in each file', () => {
+    const run = applyRun({ structured: answer([finding({ where: 'Pricing', note_says: 'Costs $5', fix: 'Costs $6 a month.' })]) });
+    expect({
+      status: run.status,
+      notesPricing: run.notes[SLUG]?.sections && (run.notes[SLUG].sections as Record<string, string>).Pricing,
+      articlesPricing: (run.articles[0]?.sectionNotes as Record<string, string>).Pricing,
+      otherSections: (run.notes[SLUG]?.sections as Record<string, string>).History,
+      diffs: [changedLines(run.notesIn, run.notesOut), changedLines(run.articlesIn, run.articlesOut)],
+      applied: run.stdout.trim(),
+    }).toEqual({
+      status: 0,
+      notesPricing: 'Costs $6 a month.',
+      articlesPricing: 'Costs $6 a month.',
+      otherSections: 'Founded in 2019.',
+      diffs: [1, 1],
+      applied: 'applied=1',
+    });
+  });
+
+  it('trims the corrected note before writing it', () => {
+    const run = applyRun({ structured: answer([finding({ fix: '   Costs $6 a month.  \n' })]) });
+    expect({ status: run.status, stored: (run.notes[SLUG]?.sections as Record<string, string>).Pricing }).toEqual({
+      status: 0,
+      stored: 'Costs $6 a month.',
+    });
+  });
+
+  it('applies corrections to two articles in one run and counts both', () => {
+    const structured = JSON.stringify({
+      articles: [
+        { slug: 'alpha-post', notes_checked: 3, findings: [finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })] },
+        { slug: 'beta-post', notes_checked: 1, findings: [finding({ where: 'Dates', note_says: 'Ships in March', fix: 'Ships in April.' })] },
+      ],
+    });
+    const run = applyRun({ slugs: 'alpha-post,beta-post', structured });
+    expect({
+      stdout: run.stdout.trim(),
+      beta: run.articles[1]?.sectionNotes,
+      betaNotes: (run.notes['beta-post']?.sections as Record<string, string>).Dates,
+    }).toEqual({
+      stdout: 'applied=2',
+      beta: { Dates: 'Ships in April.' },
+      betaNotes: 'Ships in April.',
+    });
+  });
+
+  it('counts only applied fixes: one fixed and one suggested gives applied=1 and only the fixed note is written', () => {
+    const run = applyRun({
+      structured: answer([
+        finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' }),
+        finding({ where: 'Pricing', note_says: 'Costs $9', fix: 'Costs $6 a month.' }),
+      ]),
+    });
+    expect({
+      stdout: run.stdout.trim(),
+      results: run.results?.[SLUG]?.map((r) => r.status),
+      notesChanged: run.notesOut !== run.notesIn,
+    }).toEqual({ stdout: 'applied=1', results: ['fixed', 'suggested'], notesChanged: true });
+  });
+
+  it('a finding that is refused does not stop the others: one fix applied, one suggested with its reason', () => {
+    const run = applyRun({
+      structured: answer([
+        finding({ where: 'Pricing', note_says: 'Costs $5', fix: 'Costs $6 a month.' }),
+        finding({ where: 'History', note_says: 'Founded in 2019', fix: '' }),
+      ]),
+    });
+    expect({ stdout: run.stdout.trim(), results: run.results?.[SLUG] }).toEqual({
+      stdout: 'applied=1',
+      results: [
+        { status: 'fixed', before: 'Costs $5 a month.', after: 'Costs $6 a month.' },
+        { status: 'suggested', reason: 'no corrected note was given' },
+      ],
+    });
+  });
+
+  it.each([
+    [
+      'a slug this run was not asked to check',
+      { slugs: 'beta-post', structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]) },
+      "this run wasn't asked to check that article",
+    ],
+    [
+      'an article missing from articles.json',
+      { articles: BASE_ARTICLES.slice(1), structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]) },
+      "the article isn't in both content files",
+    ],
+    [
+      'an article missing from article-notes.json',
+      { notes: { 'beta-post': BASE_NOTES['beta-post'] }, structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]) },
+      "the article isn't in both content files",
+    ],
+    [
+      'a where that is not a string',
+      { structured: answer([finding({ where: 5, fix: 'Costs $6 a month.' })]) },
+      "the answer didn't say which note",
+    ],
+    [
+      'a heading no note has',
+      { structured: answer([finding({ where: 'Pricing details' })]) },
+      'no note has that heading',
+    ],
+    [
+      'a section note the two files disagree on',
+      {
+        articles: [
+          { ...BASE_ARTICLES[0], sectionNotes: { ...(BASE_ARTICLES[0].sectionNotes as object), Pricing: 'Costs $7 a month.' } },
+          BASE_ARTICLES[1],
+        ],
+        structured: answer([finding()]),
+      },
+      'the two content files disagree on that note',
+    ],
+    [
+      'a summary the two files disagree on',
+      {
+        articles: [{ ...BASE_ARTICLES[0], summary: 'Alpha launched in 2019 for $5.' }, BASE_ARTICLES[1]],
+        structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]),
+      },
+      'the two content files disagree on that note',
+    ],
+    [
+      'an empty corrected note',
+      { structured: answer([finding({ fix: '   ' })]) },
+      'no corrected note was given',
+    ],
+    [
+      'a corrected note with no fix field at all',
+      { structured: answer([finding({ fix: undefined })]) },
+      'no corrected note was given',
+    ],
+    [
+      'a corrected note over 800 characters',
+      { structured: answer([finding({ fix: 'Costs $6 a month. '.repeat(50) })]) },
+      'the corrected note is over 800 characters',
+    ],
+    [
+      'a corrected note with a line break',
+      { structured: answer([finding({ fix: 'Costs $6\na month.' })]) },
+      "the corrected note isn't plain one-line text",
+    ],
+    [
+      'a corrected note with markup',
+      { structured: answer([finding({ fix: 'Costs <b>$6</b> a month.' })]) },
+      "the corrected note isn't plain one-line text",
+    ],
+    [
+      'a corrected note with a backtick',
+      { structured: answer([finding({ fix: 'Costs `$6` a month.' })]) },
+      "the corrected note isn't plain one-line text",
+    ],
+    [
+      'a corrected note with a control character',
+      { structured: answer([finding({ fix: 'Costs $6\u0007 a month.' })]) },
+      "the corrected note isn't plain one-line text",
+    ],
+    [
+      'a corrected note identical to the note',
+      { structured: answer([finding({ fix: 'Costs $5 a month.' })]) },
+      'the corrected note is the same as the note',
+    ],
+    [
+      'quoted words that are not in the note',
+      { structured: answer([finding({ note_says: 'Costs $9', fix: 'Costs $6 a month.' })]) },
+      "the words it quoted aren't in that note",
+    ],
+  ] as Array<[string, ApplyOpts, string]>)('refuses %s: a suggestion with the reason, and no file changes', (_label, opts, reason) => {
+    const run = applyRun(opts);
+    expect({
+      status: run.status,
+      stdout: run.stdout.trim(),
+      results: run.results,
+      unchanged: unchanged(run),
+    }).toEqual({
+      status: 0,
+      stdout: 'applied=0',
+      results: { [(JSON.parse(opts.structured ?? '{}').articles?.[0]?.slug as string) ?? SLUG]: [{ status: 'suggested', reason }] },
+      unchanged: true,
+    });
+  });
+
+  it('accepts a corrected note of exactly 800 characters and refuses 801', () => {
+    const at = (n: number) => 'Costs $6 a month. '.repeat(Math.ceil(n / 18)).slice(0, n).trimEnd().padEnd(n, '.');
+    const ok = applyRun({ structured: answer([finding({ fix: at(800), note_says: 'Costs $5' })]) });
+    const over = applyRun({ structured: answer([finding({ fix: at(801), note_says: 'Costs $5' })]) });
+    expect({
+      okLength: at(800).length,
+      okStatus: ok.results?.[SLUG]?.[0]?.status,
+      overStatus: over.results?.[SLUG]?.[0]?.status,
+      overReason: over.results?.[SLUG]?.[0]?.reason,
+    }).toEqual({
+      okLength: 800,
+      okStatus: 'fixed',
+      overStatus: 'suggested',
+      overReason: 'the corrected note is over 800 characters',
+    });
+  });
+
+  it.each([
+    ['not JSON', 'nope'],
+    ['an empty string', ''],
+    ['the JSON null', 'null'],
+    ['an object with no articles array', '{"articles":"none"}'],
+    ['an empty articles array', '{"articles":[]}'],
+    ['an empty object', '{}'],
+  ])('invalid or empty STRUCTURED (%s): exits 0, writes {} to OUT, applies nothing', (_label, structured) => {
+    const run = applyRun({ structured });
+    expect({
+      status: run.status,
+      stdout: run.stdout.trim(),
+      outRaw: run.outRaw,
+      unchanged: unchanged(run),
+    }).toEqual({ status: 0, stdout: 'applied=0', outRaw: '{}', unchanged: true });
+  });
+
+  it('skips an entry with no string slug and treats findings: null as none', () => {
+    const structured = JSON.stringify({
+      articles: [{ notes_checked: 1, findings: [] }, { slug: SLUG, notes_checked: 3, findings: null }, null],
+    });
+    const run = applyRun({ structured });
+    expect({ status: run.status, stdout: run.stdout.trim(), results: run.results }).toEqual({
+      status: 0,
+      stdout: 'applied=0',
+      results: { [SLUG]: [] },
+    });
+  });
+
+  it.each([
+    ['article-notes.json compact (no indent)', { rawNotes: JSON.stringify(BASE_NOTES) }, 'article-notes.json'],
+    ['articles.json without its final newline', { rawArticles: jsonFile(BASE_ARTICLES).trimEnd() }, 'articles.json'],
+  ])('a content file that would not round-trip (%s) is refused for every finding, and neither file is written', (_label, files, name) => {
+    const run = applyRun({
+      ...files,
+      structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]),
+    });
+    const reason = run.results?.[SLUG]?.[0]?.reason;
+    expect({
+      status: run.status,
+      stdout: run.stdout.trim(),
+      statuses: run.results?.[SLUG]?.map((r) => r.status),
+      reasonMatches: typeof reason === 'string' && reason.startsWith("the content files couldn't be edited safely") && reason.includes(`${name} isn't in the expected format`),
+      unchanged: unchanged(run),
+    }).toEqual({ status: 0, stdout: 'applied=0', statuses: ['suggested'], reasonMatches: true, unchanged: true });
+  });
+
+  it('a second finding on a note already fixed this run is a suggestion; the first fix stays', () => {
+    const run = applyRun({
+      structured: answer([
+        finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' }),
+        finding({ where: 'summary', note_says: '$5', fix: 'Alpha launched in 2020 for $6.' }),
+      ]),
+    });
+    expect({
+      stdout: run.stdout.trim(),
+      results: run.results?.[SLUG],
+      summary: run.notes[SLUG]?.summary,
+      articlesSummary: run.articles[0]?.summary,
+    }).toEqual({
+      stdout: 'applied=1',
+      results: [
+        { status: 'fixed', before: 'Alpha launched in 2020 for $5.', after: 'Alpha launched in 2021 for $5.' },
+        { status: 'suggested', reason: 'another correction already changed that note' },
+      ],
+      summary: 'Alpha launched in 2021 for $5.',
+      articlesSummary: 'Alpha launched in 2021 for $5.',
+    });
+  });
+
+  it('a different note of the same article in the same run is still fixed', () => {
+    const run = applyRun({
+      structured: answer([
+        finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' }),
+        finding({ where: 'Pricing', note_says: 'Costs $5', fix: 'Costs $6 a month.' }),
+      ]),
+    });
+    expect({
+      stdout: run.stdout.trim(),
+      statuses: run.results?.[SLUG]?.map((r) => r.status),
+      pricing: (run.notes[SLUG]?.sections as Record<string, string>).Pricing,
+      articlesPricing: (run.articles[0]?.sectionNotes as Record<string, string>).Pricing,
+    }).toEqual({
+      stdout: 'applied=2',
+      statuses: ['fixed', 'fixed'],
+      pricing: 'Costs $6 a month.',
+      articlesPricing: 'Costs $6 a month.',
+    });
+  });
+
+  it.each([
+    ['articles.json is an object, not an array', { articles: { 'alpha-post': BASE_ARTICLES[0] } }],
+    ['article-notes.json is null', { rawNotes: 'null\n' }],
+    ['article-notes.json is a number', { rawNotes: '5\n' }],
+    ['article-notes.json is an array', { rawNotes: '[]\n' }],
+  ] as Array<[string, ApplyOpts]>)('%s: refuses every finding with "unexpected shape", exits 0, writes OUT, changes no file', (_label, files) => {
+    const run = applyRun({
+      ...files,
+      structured: answer([finding({ where: 'summary', note_says: 'launched in 2020', fix: 'Alpha launched in 2021 for $5.' })]),
+    });
+    const reason = run.results?.[SLUG]?.[0]?.reason;
+    expect({
+      status: run.status,
+      stdout: run.stdout.trim(),
+      outWritten: run.outRaw !== undefined,
+      statuses: run.results?.[SLUG]?.map((r) => r.status),
+      reasonMentionsShape: typeof reason === 'string' && reason.includes('unexpected shape'),
+      unchanged: unchanged(run),
+    }).toEqual({
+      status: 0,
+      stdout: 'applied=0',
+      outWritten: true,
+      statuses: ['suggested'],
+      reasonMentionsShape: true,
+      unchanged: true,
+    });
+  });
+
+  it('a finding whose findings is not an array does not crash the run when the content files are refused', () => {
+    const run = applyRun({
+      rawArticles: '{}\n',
+      structured: JSON.stringify({ articles: [{ slug: SLUG, notes_checked: 1, findings: 'oops' }] }),
+    });
+    expect({ status: run.status, stdout: run.stdout.trim(), outWritten: run.outRaw !== undefined, unchanged: unchanged(run) }).toEqual({
+      status: 0,
+      stdout: 'applied=0',
+      outWritten: true,
+      unchanged: true,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// check.md: the checker's instructions match what apply.mjs can use
+// ---------------------------------------------------------------------------
+
+describe('check.md', () => {
+  const text = fs.readFileSync(repoPath('.github/articles-check/check.md'), 'utf8');
+
+  it('asks for one finding per note, with all its problems in one fix', () => {
+    expect(text).toContain('One finding per note');
+    expect(text).toContain('correct them all in one `fix`');
+  });
+
+  it('asks for a fix field that is the whole corrected note, one line of plain text', () => {
+    expect({
+      fixField: text.includes('`fix`: the whole corrected note'),
+      oneLine: text.includes('One line of plain text'),
+    }).toEqual({ fixField: true, oneLine: true });
   });
 });
