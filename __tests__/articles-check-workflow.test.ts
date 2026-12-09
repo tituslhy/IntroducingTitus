@@ -349,6 +349,17 @@ describe('articles-check workflow', () => {
   });
 
   describe('the report step', () => {
+    it('gets the SLUGS prepare.sh actually handed the checker, overriding the job-level input', () => {
+      const report = steps().find((s) => (s.run ?? '').includes('report.sh'));
+      expect({
+        reportSlugs: report?.env?.SLUGS,
+        jobSlugs: job().env?.SLUGS,
+      }).toEqual({
+        reportSlugs: '${{ steps.prepare.outputs.slugs }}',
+        jobSlugs: '${{ inputs.slugs }}',
+      });
+    });
+
     it('runs on always() and only when there was something to check', () => {
       const report = steps().find((s) => (s.run ?? '').includes('report.sh'));
       expect({

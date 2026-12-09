@@ -537,6 +537,19 @@ describe('report.sh', () => {
     expect(r.summary).toContain('to look at');
   });
 
+  it.each([
+    [1, 'checked 1 note, '],
+    [2, 'checked 2 notes, '],
+  ])('says "note" for notes_checked %i and "notes" otherwise: "%s"', (count, phrase) => {
+    const structured = JSON.stringify({ articles: [{ slug: 'alpha-post', notes_checked: count, findings: [] }] });
+    const r = report({ structured, exec: OK_USAGE });
+    expect({ status: r.result.status, line: r.body.includes(`**alpha-post**: ${phrase}everything matches the article.`) }).toEqual({
+      status: 0,
+      line: true,
+    });
+    expect(r.body).not.toContain(count === 1 ? 'checked 1 notes' : 'checked 2 note,');
+  });
+
   it('says everything matches and exits 0 when there are no findings', () => {
     const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE });
     expect({ status: r.result.status, clear: r.body.includes('everything matches the article.') }).toEqual({

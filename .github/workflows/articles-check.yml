@@ -129,4 +129,7 @@ jobs:
           STRUCTURED: ${{ steps.claude.outputs.structured_output }}
           EXEC: ${{ steps.claude.outputs.execution_file }}
           MODEL: ${{ steps.inputs.outputs.name }}
+          # What prepare.sh actually handed the checker (the input is empty on daily runs), so every article it
+          # was asked about must appear in the answer.
+          SLUGS: ${{ steps.prepare.outputs.slugs }}
         run: bash .github/articles-check/report.sh

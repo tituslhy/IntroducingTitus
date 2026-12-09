@@ -50,7 +50,7 @@ failed=false
       def clean: tostring | gsub("[\r\n]+"; " ") | gsub("@"; "@\u200b");
       .articles[]
       | (.findings // []) as $f
-      | "**\(.slug | clean)**: checked \(.notes_checked // "?") notes, "
+      | "**\(.slug | clean)**: checked \(.notes_checked // "?") \(if .notes_checked == 1 then "note" else "notes" end), "
         + (if ($f | length) == 0 then "everything matches the article."
            else "\($f | length) to look at:" end),
         "",
