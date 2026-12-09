@@ -63,6 +63,7 @@ async def main():
 
         if page.get("cursor"):  # the next 3: the cursor only, no new search
             more = await client.call_tool("search_writing", {"cursor": page["cursor"]})
+            print([a["title"] for a in json.loads(more.content[0].text)["articles"]])
 
 asyncio.run(main())`
 

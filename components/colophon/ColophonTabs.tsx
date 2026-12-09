@@ -21,7 +21,7 @@ export default function ColophonTabs({ current }: Readonly<{ current: 'how' | 'm
               href={href}
               aria-current={key === current ? 'page' : undefined}
               className={`inline-block rounded-full px-4 py-2 font-mono text-[13px] ${
-                key === current ? 'bg-ink text-paper' : 'border border-rule text-ink-soft hover:border-ink hover:text-ink'
+                key === current ? 'border border-ink bg-ink text-paper' : 'border border-rule text-ink-soft hover:border-ink hover:text-ink'
               }`}
             >
               {label}
