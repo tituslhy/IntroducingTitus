@@ -1,9 +1,8 @@
 # TEMPORARY (branch test/checker-smoke only, never merged): runs the articles check on a planted summary.
 name: Checker smoke test
+# Started by hand: gh workflow run checker-smoke.yml --ref test/checker-smoke (Claude's action refuses push events).
 on:
-  push:
-    branches: [test/checker-smoke]
-    paths: [.github/workflows/checker-smoke.yml]
+  workflow_dispatch:
 permissions: {}
 jobs:
   check:
