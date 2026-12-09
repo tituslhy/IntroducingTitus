@@ -14,6 +14,11 @@ const LANGSMITH_SECRET_NAME = 'LANGSMITH_API_KEY';
 const LANGSMITH_SECRET_EXPR = '${{ secrets.LANGSMITH_API_KEY }}';
 const LANGSMITH_SECRET_REF = /secrets\.LANGSMITH_API_KEY\s*\}\}/;
 const ALLOWED_SECRETS = [SECRET_NAME, LANGSMITH_SECRET_NAME, 'GITHUB_TOKEN'];
+// The Claude token goes to the reusable articles check (job `check`) and nowhere else.
+const CHECK_JOB = 'check';
+const CHECK_SECRET_NAME = 'CLAUDE_CODE_OAUTH_TOKEN';
+const CHECK_SECRET_EXPR = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
+const CHECK_WORKFLOW = './.github/workflows/articles-check.yml';
 const FORBIDDEN_PUSHES = ['git push origin main', 'HEAD:main', 'git push origin HEAD:refs/heads/main'];
 
 type Step = {
@@ -29,7 +34,12 @@ type Step = {
 };
 type Job = {
   if?: string;
+  needs?: string;
+  uses?: string;
+  with?: Record<string, string>;
+  secrets?: Record<string, string> | string;
   steps?: Step[];
+  outputs?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   env?: Record<string, string>;
   permissions?: Record<string, string>;
@@ -53,6 +63,10 @@ function readRepoFile(parts: string[]): string {
 // js-yaml may parse the unquoted `on` key as boolean true (YAML 1.1); accept either.
 function triggers(w: Workflow): Record<string, unknown> {
   return ((w.on ?? (w as Record<string, unknown>)['true']) ?? {}) as Record<string, unknown>;
+}
+
+function jobsOf(): Record<string, Job> {
+  return wf.jobs ?? {};
 }
 
 function syncJob(): Job {
@@ -140,8 +154,8 @@ describe('articles-sync workflow', () => {
     }).toEqual({ missing: [] });
   });
 
-  it('single job named sync', () => {
-    expect(Object.keys(wf.jobs ?? {})).toEqual([JOB]);
+  it('exactly two jobs: sync, then check (the reusable articles check)', () => {
+    expect(Object.keys(wf.jobs ?? {})).toEqual([JOB, CHECK_JOB]);
   });
 
   it('triggers on a daily 00:17 UTC schedule and a manual dispatch with optional pretend_new and source inputs', () => {
@@ -169,12 +183,23 @@ describe('articles-sync workflow', () => {
     });
   });
 
-  it('token permissions are exactly contents, pull-requests and issues write', () => {
-    expect(wf.permissions).toEqual({
+  it('workflow-level token permissions are empty, so no job inherits a write', () => {
+    expect(wf.permissions).toEqual({});
+  });
+
+  it('the sync job declares exactly contents, pull-requests and issues write', () => {
+    expect(jobsOf()[JOB]?.permissions).toEqual({
       contents: 'write',
       'pull-requests': 'write',
       issues: 'write',
     });
+  });
+
+  it('every job declares its own permissions block', () => {
+    const missing = Object.entries(jobsOf())
+      .filter(([, job]) => job.permissions === undefined)
+      .map(([name]) => name);
+    expect({ jobs: Object.keys(jobsOf()).length, missing }).toEqual({ jobs: 2, missing: [] });
   });
 
   it('concurrency group is articles-sync', () => {
@@ -232,16 +257,90 @@ describe('articles-sync workflow', () => {
     });
   });
 
-  it('(2) no secret other than OPENAI_API_KEY, LANGSMITH_API_KEY or GITHUB_TOKEN is referenced', () => {
-    const body = bodyText();
-    const used = [...body.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
-    const disallowed = used.filter((n) => !ALLOWED_SECRETS.includes(n));
-    expect({
-      disallowed,
-      bulkAccess: ['secrets[', 'toJSON(secrets)'].filter((p) => body.includes(p)),
-      openaiRefs: used.filter((n) => n === SECRET_NAME).length,
-      langsmithRefs: used.filter((n) => n === LANGSMITH_SECRET_NAME).length,
-    }).toEqual({ disallowed: [], bulkAccess: [], openaiRefs: 1, langsmithRefs: 1 });
+  describe('secrets and the check job', () => {
+    const topLevel = (): Workflow => ({ ...wf, jobs: undefined });
+
+    // Every secret a value references, e.g. `${{ secrets.X }}` anywhere inside it.
+    function refsIn(value: unknown): string[] {
+      return [...JSON.stringify(value ?? null).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
+    }
+
+    it('OPENAI_API_KEY and LANGSMITH_API_KEY are referenced only inside the sync job', () => {
+      const where = (name: string) => ({
+        top: refsIn(topLevel()).includes(name),
+        sync: refsIn(jobsOf()[JOB]).includes(name),
+        check: refsIn(jobsOf()[CHECK_JOB]).includes(name),
+      });
+      expect({
+        openai: where(SECRET_NAME),
+        langsmith: where(LANGSMITH_SECRET_NAME),
+      }).toEqual({
+        openai: { top: false, sync: true, check: false },
+        langsmith: { top: false, sync: true, check: false },
+      });
+    });
+
+    it('CLAUDE_CODE_OAUTH_TOKEN is passed only by the check job, through its secrets block', () => {
+      const check = jobsOf()[CHECK_JOB] ?? {};
+      expect({
+        top: refsIn(topLevel()).includes(CHECK_SECRET_NAME),
+        sync: refsIn(jobsOf()[JOB]).includes(CHECK_SECRET_NAME),
+        checkSecrets: check.secrets,
+        checkRefs: refsIn(check),
+        bodyOccurrences: countIn(bodyText(), /secrets\.CLAUDE_CODE_OAUTH_TOKEN/),
+      }).toEqual({
+        top: false,
+        sync: false,
+        checkSecrets: { [CHECK_SECRET_NAME]: CHECK_SECRET_EXPR },
+        checkRefs: [CHECK_SECRET_NAME],
+        bodyOccurrences: 1,
+      });
+    });
+
+    it('each job reads only its own allowed secrets, and nothing reads them in bulk', () => {
+      const checkAllowed = [CHECK_SECRET_NAME];
+      expect({
+        syncDisallowed: refsIn(jobsOf()[JOB]).filter((n) => !ALLOWED_SECRETS.includes(n)),
+        checkDisallowed: refsIn(jobsOf()[CHECK_JOB]).filter((n) => !checkAllowed.includes(n)),
+        bulkAccess: ['secrets[', 'toJSON(secrets)', 'secrets: inherit'].filter((p) => bodyText().includes(p)),
+      }).toEqual({ syncDisallowed: [], checkDisallowed: [], bulkAccess: [] });
+    });
+
+    it('check job token permissions are exactly contents write and pull-requests write (it pushes the corrected notes)', () => {
+      expect(jobsOf()[CHECK_JOB]?.permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
+    });
+
+    it('check job calls the reusable articles check, only after sync, and only when sync opened a PR', () => {
+      const check = jobsOf()[CHECK_JOB] ?? {};
+      expect({
+        uses: check.uses,
+        needs: check.needs,
+        ifAlwaysAndPr: (check.if ?? '').includes('always()') && /needs\.sync\.outputs\.pr\s*!=\s*''/.test(check.if ?? ''),
+        withPr: check.with?.pr,
+      }).toEqual({
+        uses: CHECK_WORKFLOW,
+        needs: JOB,
+        ifAlwaysAndPr: true,
+        withPr: '${{ needs.sync.outputs.pr }}',
+      });
+    });
+
+    it('check job passes the practice slug (pretend_new) to the checker as slugs', () => {
+      expect(jobsOf()[CHECK_JOB]?.with?.slugs).toBe('${{ inputs.pretend_new }}');
+    });
+
+    it('sync job exposes the PR number from the Open the PR step', () => {
+      const openPr = stepById('pr');
+      expect({
+        pr: syncJob().outputs?.pr,
+        opensPr: runOf(openPr).includes('gh pr create'),
+        writesNumber: /echo "number=.*>> "?\$GITHUB_OUTPUT"?/.test(runOf(openPr)) || runOf(openPr).includes('number='),
+      }).toEqual({
+        pr: '${{ steps.pr.outputs.number }}',
+        opensPr: true,
+        writesNumber: true,
+      });
+    });
   });
 
   it('(3) gate step is skipped on practice runs and checks for an open articles/sync PR', () => {

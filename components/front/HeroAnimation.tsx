@@ -181,7 +181,8 @@ function drawFrame(
     const cols = Math.ceil(n / rows)
     const gs = Math.min(96, (L.right - x0) / Math.max(1, cols - 1))
     const rowH = L.narrow ? 60 : 74
-    const top = chainY - (L.narrow ? 68 : 26)
+    // Phones lift the grid a row and a bit (60 + 8 = the old 68px), written so no article count can be read into it.
+    const top = chainY - (L.narrow ? rowH + 8 : 26)
     // Phones: each logo sits in the middle of its own column, so the outer labels stay on screen.
     const cw = (W - 28) / cols
     const colX = (c: number) => (L.narrow ? 14 + cw * (c + 0.5) : x0 + c * gs)
