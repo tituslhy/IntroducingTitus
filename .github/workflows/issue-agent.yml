@@ -62,6 +62,8 @@ jobs:
         run: |
           sed "s/__ISSUE__/${ISSUE}/g" ".github/issue-agent/managed-settings.${TRACK}.json" > "$RUNNER_TEMP/managed-settings.json"
           sudo install -D -m 0644 "$RUNNER_TEMP/managed-settings.json" /etc/claude-code/managed-settings.json
+          # The bug agent may check out an older agent/issue-N-* branch: keep the usage reader from this commit.
+          cp .github/shared/claude-usage.sh "$RUNNER_TEMP/claude-usage.sh"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -89,13 +91,45 @@ jobs:
             --max-turns ${{ env.TRACK == 'bug' && '50' || '15' }}
             --permission-mode default
 
+      # Runs on Titus's Claude subscription, the same allowance as his own sessions: say so plainly when it ran out
+      # (or is close), instead of the generic notice. Shared with the articles check.
+      - name: Check Claude usage
+        id: usage
+        if: always()
+        # Never the cause of a "stopped" notice by itself.
+        continue-on-error: true
+        env:
+          EXEC: ${{ steps.claude.outputs.execution_file }}
+        run: bash "$RUNNER_TEMP/claude-usage.sh" "${EXEC:-}" >> "$GITHUB_OUTPUT"
+
       - name: Tell Titus the run stopped
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.usage.outputs.state == 'limit'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATE: ${{ steps.usage.outputs.state }}
+          DETAIL: ${{ steps.usage.outputs.detail }}
         run: |
-          gh issue comment "$ISSUE" --body "The issue agent stopped before finishing (error, turn limit or timeout). Run log: $RUN_URL"
+          if [ "$STATE" = "limit" ]; then
+            gh issue comment "$ISSUE" --body "The issue agent couldn't finish: $DETAIL After it resets, comment on this issue (or remove and re-add the label) to start it again. Run log: $RUN_URL"
+          else
+            gh issue comment "$ISSUE" --body "The issue agent stopped before finishing (error, turn limit or timeout). Run log: $RUN_URL"
+          fi
+
+      # Once per issue: a feature issue runs on every reply, and one heads-up is enough. Always on the Summary page.
+      - name: Warn that Claude usage is close to the limit
+        if: steps.usage.outputs.state == 'warning'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DETAIL: ${{ steps.usage.outputs.detail }}
+        run: |
+          echo "Heads-up: $DETAIL" >> "$GITHUB_STEP_SUMMARY"
+          seen=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("Heads-up: Claude usage")))] | length' \
+            | awk '{ s += $1 } END { print s + 0 }')
+          if [ "$seen" = "0" ]; then
+            gh issue comment "$ISSUE" --body "Heads-up: $DETAIL The issue agent shares this allowance with your own Claude Code sessions."
+          fi
 
       # After the failure notice, so a failed run isn't reported twice. Prints
       # turns, cost, blocked actions and the agent's last message to the log and

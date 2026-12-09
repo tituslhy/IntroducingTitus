@@ -1,0 +1,199 @@
+# Fact-checks the notes the articles sync drafts (Luna writes them; Claude checks them), fixes the wrong ones on the
+# PR's branch and comments with what it changed. It never blocks the PR, and merging stays the review.
+#
+# - Started by articles-sync.yml right after it opens a PR (job `check`), or by hand: Actions -> "Articles check"
+#   -> Run workflow, with a branch (and optionally a PR number, slugs and model). A hand-started run without a PR
+#   writes its findings to the run's Summary page only.
+# - Runs on Titus's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN, the issue agent's token), the same allowance as his
+#   own Claude Code sessions. Out of allowance, it comments "Checker skipped" with the reset time and the job fails,
+#   so "Re-run failed jobs" re-runs just the check later. No fallback model: an unchecked PR says so.
+# - The checker is told to read only .articles-check/ (prepare.sh writes the article and its notes there) and answers
+#   in structured output, with a corrected note for each problem. Its policy denies the shell, edits, web, search
+#   tools, subagents and .git/; it has no GitHub access and the checkout keeps no token. After it has finished,
+#   apply.mjs writes the corrections it can verify into the content files, the article tests run, and a commit goes
+#   to the branch (never main); if the tests fail nothing is pushed and the corrections stay suggestions.
+#   report.sh posts the comment.
+# - Behaviour: .github/articles-check/check.md. Permissions: .github/articles-check/managed-settings.json.
+name: Articles check
+run-name: "Articles check · ${{ inputs.ref }} · ${{ inputs.model || 'sonnet' }}"
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch holding the drafted notes"
+        required: true
+        type: string
+      pr:
+        description: "PR to comment on"
+        required: false
+        type: string
+      slugs:
+        description: "Articles to check, comma-separated (empty: those the branch adds). The sync passes its practice slug."
+        required: false
+        type: string
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch holding the drafted notes"
+        required: true
+        default: articles/sync
+        type: string
+      pr:
+        description: "PR to comment on (leave empty to see the result on the run's Summary page only)"
+        required: false
+        type: string
+      slugs:
+        description: "Articles to check, comma-separated (leave empty for those the branch adds)"
+        required: false
+        type: string
+      model:
+        description: "Claude model"
+        required: false
+        default: sonnet
+        type: choice
+        options: [sonnet, opus]
+
+# Nothing at the workflow level: the job asks for what it needs.
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      # write: push the corrected notes to the PR's branch (after the checker has finished).
+      contents: write
+      pull-requests: write
+    timeout-minutes: 15
+    env:
+      # GH_TOKEN is set only on the steps that comment or push, never job-wide: the checker and the tests don't get it.
+      # Reach the shell only through the environment, never through ${{ }} inside a run: script.
+      PR: ${{ inputs.pr }}
+      REF: ${{ inputs.ref }}
+      SLUGS: ${{ inputs.slugs }}
+      MODEL_INPUT: ${{ inputs.model || 'sonnet' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check the inputs
+        id: inputs
+        run: |
+          if [[ -n "$PR" && ! "$PR" =~ ^[0-9]+$ ]]; then echo "pr must be a number" >&2; exit 1; fi
+          case "$MODEL_INPUT" in
+            sonnet) echo "model=claude-sonnet-5-5" >> "$GITHUB_OUTPUT"; echo "name=Claude Sonnet 5.5" >> "$GITHUB_OUTPUT" ;;
+            opus) echo "model=claude-opus-5-5" >> "$GITHUB_OUTPUT"; echo "name=Claude Opus 5.5" >> "$GITHUB_OUTPUT" ;;
+            *) echo "model must be sonnet or opus" >&2; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          # Keep the job's token out of .git/config, where the checker could read it. The push after it uses the
+          # token from the environment for that one command.
+          persist-credentials: false
+
+      - name: Collect the articles and their notes
+        id: prepare
+        run: bash .github/articles-check/prepare.sh >> "$GITHUB_OUTPUT"
+
+      - name: Nothing to check
+        if: steps.prepare.outputs.slugs == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg="Checker: nothing to check. This branch adds no articles (or the slugs given aren't in the content files), so the notes weren't checked. Run: $RUN_URL"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$PR" ]]; then gh pr comment "$PR" --body "$msg"; fi
+
+      - name: Install the checker's permission policy
+        if: steps.prepare.outputs.slugs != ''
+        # Managed settings outrank the repo's .claude/settings.json, and allowManagedPermissionRulesOnly makes this
+        # file the only source of permission rules.
+        run: sudo install -D -m 0644 .github/articles-check/managed-settings.json /etc/claude-code/managed-settings.json
+
+      - id: claude
+        if: steps.prepare.outputs.slugs != ''
+        # Recorded, not fatal here: report.sh says what happened, then fails the job if the check didn't run.
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@cc98b3ae241b0fcfb6a42a2690751afffecb4452 # v1.0.278
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            SLUGS: ${{ steps.prepare.outputs.slugs }}
+
+            Read and follow `.github/articles-check/check.md` exactly.
+          claude_args: |
+            --model ${{ steps.inputs.outputs.model }}
+            --max-turns 12
+            --permission-mode default
+            --json-schema '{"type":"object","properties":{"articles":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"notes_checked":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","properties":{"where":{"type":"string"},"note_says":{"type":"string"},"article_says":{"type":"string"},"problem":{"type":"string"},"fix":{"type":"string"}},"required":["where","note_says","article_says","problem","fix"]}}},"required":["slug","notes_checked","findings"]}}},"required":["articles"]}'
+
+      - name: Apply the corrections
+        id: apply
+        if: always() && steps.prepare.outputs.slugs != '' && steps.claude.outputs.structured_output != ''
+        env:
+          STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+          SLUGS: ${{ steps.prepare.outputs.slugs }}
+        run: OUT="$RUNNER_TEMP/articles-check-applied.json" node .github/articles-check/apply.mjs >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        if: steps.apply.outputs.applied > 0
+        with:
+          node-version: 24
+          cache: npm
+
+      # No token in this step's environment: npm ci and the tests run the repo's code.
+      - name: Test the corrections
+        id: test
+        if: steps.apply.outputs.applied > 0
+        run: |
+          set -o pipefail
+          result=ok
+          if [[ "$REF" == "main" ]]; then
+            result=not_on_main
+          elif ! { npm ci --ignore-scripts && npx jest --findRelatedTests lib/articles.ts content/articles.json content/article-notes.json; } 2>&1 | tail -40; then
+            result=tests_failed
+          fi
+          if [[ "$result" != ok ]]; then git checkout -q -- content/; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Push the corrections
+        id: push
+        if: steps.test.outputs.result == 'ok'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLIED_COUNT: ${{ steps.apply.outputs.applied }}
+        run: |
+          result=pushed
+          if [[ "$REF" == "main" ]]; then
+            result=not_on_main
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898783+github-actions[bot]@users.noreply.github.com"
+            git add content/articles.json content/article-notes.json
+            git commit -q -m "content(articles): the checker corrects $APPLIED_COUNT drafted note(s)"
+            auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            if ! git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$REF"; then
+              result=push_failed
+            fi
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Report
+        if: always() && steps.prepare.outputs.slugs != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLIED: ${{ runner.temp }}/articles-check-applied.json
+          PUSH_RESULT: ${{ steps.push.outputs.result || steps.test.outputs.result }}
+          STRUCTURED: ${{ steps.claude.outputs.structured_output }}
+          EXEC: ${{ steps.claude.outputs.execution_file }}
+          MODEL: ${{ steps.inputs.outputs.name }}
+          # What prepare.sh actually handed the checker (the input is empty on daily runs), so every article it
+          # was asked about must appear in the answer.
+          SLUGS: ${{ steps.prepare.outputs.slugs }}
+        run: bash .github/articles-check/report.sh

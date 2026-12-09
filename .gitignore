@@ -60,6 +60,9 @@ next-env.d.ts
 # Issue agent scratch (comment/PR bodies written on the runner)
 .issue-agent-tmp/
 
+# Articles check inputs (article text and drafted notes, written on the runner)
+.articles-check/
+
 # session handoff notes (local only)
 handoffs/
 
