@@ -311,6 +311,7 @@ describe('articles-check workflow', () => {
             PATH: `${bin}:${process.env.PATH ?? ''}`,
             CALLS_LOG: calls,
             GITHUB_STEP_SUMMARY: summary,
+            NODE_ENV: 'test',
             PR: pr,
             RUN_URL: 'https://example.test/run/1',
           },
