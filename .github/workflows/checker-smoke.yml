@@ -3,6 +3,11 @@ name: Checker smoke test
 # Started by hand: gh workflow run checker-smoke.yml --ref test/checker-smoke (Claude's action refuses push events).
 on:
   workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR to comment on"
+        required: false
+        type: string
 permissions: {}
 jobs:
   check:
@@ -12,6 +17,7 @@ jobs:
     uses: ./.github/workflows/articles-check.yml
     with:
       ref: test/checker-smoke
+      pr: ${{ inputs.pr }}
       slugs: video-killed-the-radio-star-a-use-case-for-multimodal-rag-cdb7d5ff3062
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
