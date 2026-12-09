@@ -1,16 +1,18 @@
 import { Fragment } from 'react'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import Footer from '@/components/Footer'
 import Reveal from '@/components/Reveal'
+import ColophonTabs from '@/components/colophon/ColophonTabs'
 import ReplyDiagram from '@/components/colophon/ReplyDiagram'
 import RecruiterModeButton from '@/components/colophon/RecruiterModeButton'
 import TryIt from '@/components/colophon/TryIt'
 import { ARTICLES } from '@/lib/articles'
 import { loadColophonTraces, stepsFor, titlesFor } from '@/lib/colophon-traces-load'
-import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH, numberToWords } from '@/lib/content'
+import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH, MCP_PATH, numberToWords } from '@/lib/content'
 import { loadScorecard, type Scorecard } from '@/lib/eval-results'
 import { FIT_LEVEL_LABELS, NOT_ON_FILE_NOTE, type FitBrief } from '@/lib/fit-brief'
-import { EMAIL, PAGE_TARGETS, SITE_PAGES, SOCIAL } from '@/lib/profile'
+import { PAGE_TARGETS, SITE_PAGES, SOCIAL } from '@/lib/profile'
 import { MAX_ARTICLES_PER_REPLY, MAX_READING_CALLS, SECTION_BUDGET_CHARS } from '@/lib/search-config'
 import { DOWNLOAD_MB, KOKORO_MODEL, KOKORO_VOICE } from '@/lib/voice-reply/config'
 
@@ -228,6 +230,18 @@ function ExampleBrief({ brief }: { brief: FitBrief }) {
   )
 }
 
+/** Under the reply diagram: the other way in, for an agent of your own. */
+function McpPointer() {
+  return (
+    <p className="mt-3 font-mono text-[12px] text-ink-soft">
+      Your own agent can run the same search:{' '}
+      <Link href={MCP_PATH} className="text-amber underline underline-offset-2">
+        Ask Titus as an MCP →
+      </Link>
+    </p>
+  )
+}
+
 // ---------------------------------------------------------------------------
 
 export default function ColophonPage() {
@@ -240,8 +254,9 @@ export default function ColophonPage() {
     <main className="text-ink">
       <div className="mx-auto max-w-[1280px] px-[clamp(18px,4vw,56px)]">
         <article className="pb-[clamp(32px,5vw,64px)]">
+          <ColophonTabs current="how" />
           {/* Masthead: the title on the left, the short version beside it as plain text */}
-          <header id="colophon-page" className="grid gap-x-14 gap-y-7 pt-[clamp(28px,4vw,56px)] min-[1024px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] min-[1024px]:items-end">
+          <header id="colophon-page" className="grid gap-x-14 gap-y-7 pt-[clamp(20px,3vw,36px)] min-[1024px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] min-[1024px]:items-end">
             <div>
               <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">Colophon</p>
               <h1 className="mt-3 font-serif text-[clamp(44px,4.6vw,64px)] font-medium leading-[1.02] tracking-[-0.025em] [text-wrap:balance]">
@@ -288,6 +303,7 @@ export default function ColophonPage() {
                   ...(names && { names }),
                 }))}
               />
+              <McpPointer />
             </div>
           )}
 
@@ -298,6 +314,7 @@ export default function ColophonPage() {
               traces ? undefined : (
                 <div className="mx-auto max-w-[900px] [&_figure]:!mx-0">
                   <ReplyDiagram articleCount={ARTICLE_COUNT_NUMBER} />
+                  <McpPointer />
                   <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-soft">
                     One question: “What have you written about guardrails?”
                   </p>
@@ -521,47 +538,14 @@ export default function ColophonPage() {
             </div>
           </Section>
 
-          <Section
-            folio={next()}
-            id="mcp"
-            title="My writing, inside your agent"
-            rows={[
-              [
-                'The tools',
-                <ul key="tools" className="border-t border-rule">
-                  {[
-                    ['search_writing', 'finds my articles on up to three topics, three at a time.'],
-                    ['read_article', 'reads one in full, or just one section of it.'],
-                    ['browse_writing', 'lists my whole library by theme, in one call.'],
-                  ].map(([name, what]) => (
-                    <li key={name} className="border-b border-rule py-2.5 text-[15.5px] leading-snug text-ink">
-                      <code className="font-mono text-[13px] text-amber">{name}</code> {what}
-                    </li>
-                  ))}
-                </ul>,
-              ],
-              [
-                'How it works',
-                <p key="how" className={prose}>
-                  Jev ranks every article, and the server hands over three at a time. Your model asks for more and does the
-                  thinking, on your tokens; I pay only for the searches.
-                </p>,
-              ],
-              [
-                'Limits and privacy',
-                <p key="limits" className={prose}>
-                  Keys only. I log which key called, with timing and counts, never your search terms.
-                </p>,
-              ],
-            ]}
-          >
+          <Section folio={next()} id="mcp" title="My writing, inside your agent">
             <p className={prose}>
-              My articles can plug into your own agent too, but this server is private:{' '}
-              <a href={`mailto:${EMAIL}`} className="text-amber underline underline-offset-2">
-                write to me for a key
-              </a>
-              . It is an MCP server (MCP is the Model Context Protocol, the open standard for plugging tools and data into an
-              agent), over Streamable HTTP. It serves my Medium articles and nothing else. It is read-only, and it never chats.
+              My articles can plug into your own agent too. It&rsquo;s an MCP server (MCP is the Model Context Protocol, the
+              open standard for plugging tools and data into an agent): read-only, my Medium articles and nothing else, and
+              it needs a key.{' '}
+              <Link href={MCP_PATH} className="text-amber underline underline-offset-2">
+                How to connect it →
+              </Link>
             </p>
           </Section>
 

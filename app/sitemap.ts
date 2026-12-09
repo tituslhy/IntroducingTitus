@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next'
-import { COLOPHON_PATH, SITE_URL } from '@/lib/content'
+import { COLOPHON_PATH, MCP_PATH, SITE_URL } from '@/lib/content'
 import { SITE_PAGES } from '@/lib/profile'
 
-// The front page, the pages in the nav (lib/profile.ts SITE_PAGES), and the colophon.
+// The front page, the pages in the nav (lib/profile.ts SITE_PAGES), the colophon, and its MCP page.
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date()
 
@@ -10,5 +10,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: SITE_URL, lastModified },
     ...SITE_PAGES.map(({ path }) => ({ url: `${SITE_URL}${path}`, lastModified })),
     { url: `${SITE_URL}${COLOPHON_PATH}`, lastModified },
+    { url: `${SITE_URL}${MCP_PATH}`, lastModified },
   ]
 }

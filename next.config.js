@@ -2,6 +2,9 @@
 const nextConfig = {
   images: { unoptimized: true },
   basePath: '',
+  // `next dev` otherwise appends a "read the bundled docs" block to the tracked AGENTS.md on every start.
+  // This repo's agent instructions live in CLAUDE.md, so keep Next from writing its own.
+  agentRules: false,
   // Trimmed from a ~70-entry list that enumerated react-markdown/remark-gfm's
   // entire transitive dependency tree (micromark, mdast-util-*, unist-util-*,
   // etc). Next.js transpiles a listed package's own dependencies automatically,

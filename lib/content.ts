@@ -93,3 +93,8 @@ export const COLOPHON_PATH = '/colophon'
 
 /** Canonical production domain, used across metadata, sitemap, robots, and OG/icon routes. */
 export const SITE_URL = 'https://introducing-titus.vercel.app'
+
+/** The MCP server's page: how to connect your own agent (linked from the colophon's tabs, its diagram and #mcp). */
+export const MCP_PATH = '/colophon/mcp'
+/** The private MCP server's endpoint. Public on MCP_PATH by Titus's decision (2026-12-09); every call still needs a key. */
+export const MCP_URL = `${SITE_URL}/api/mcp`

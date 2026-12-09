@@ -7,11 +7,7 @@
  * multi-part questions) and read_writing from the library map (broad ones);
  * both end at Jev's section pick. After the drawer, a dashed voice step: a
  * spoken question's reply is also read aloud on the visitor's device (a typed
- * one ends at the drawer). Boxed apart, and dashed, is a second way in that is
- * not part of any reply: an outside agent (Claude, Cursor, …) with a key calling my
- * private MCP server at /api/mcp, framed after the reply: its search_writing runs the same
- * Jev filter, rank and merge (drawn again inside the frame) and stops at a page of
- * cards, and its read_article and browse_writing read straight from the corpus. A row on desktop, a column on mobile: two
+ * one ends at the drawer. A row on desktop, a column on mobile: two
  * SVGs, one hidden per breakpoint (display:none also drops it from the a11y tree).
  * Thresholds and page size come from lib/search-config.ts, so they can't drift.
  *
@@ -21,6 +17,11 @@
  * `state`, the diagram draws as a still figure. On the stage (`tone="stage"`)
  * it draws light on dark, a finished box swaps its explanation for what it
  * measured (`measured`), and boxes with recorded spans open them (`onPick`).
+ *
+ * `McpDiagram`, below, draws the second way in on its own page (/colophon/mcp): an outside
+ * agent (Claude, Cursor, …) with a key calling my private MCP server at /api/mcp. Its
+ * search_writing runs the same Jev filter, rank and merge and stops at a page of cards; its
+ * read_article and browse_writing read straight from the corpus. Dashed, and never lit by a replay.
  */
 import { createContext, useContext, type KeyboardEvent, type MouseEvent } from 'react'
 import { MAX_ARTICLES_PER_REPLY, MAX_READING_CALLS, MAX_TOPICS, MIN_SCORE, PAGE_SIZE, RELEVANT, SECTION_BUDGET_CHARS, STAGE2_MAX } from '@/lib/search-config'
@@ -327,9 +328,7 @@ export default function ReplyDiagram({
     `Both routes end at Jev sections (score again, on each section's heading and a short note), which keeps each article's best sections, up to ${SECTION_BUDGET_CHARS.toLocaleString('en-GB')} characters an article, ` +
     `and that article text goes back to GPT. Each tool can be called at most ${MAX_READING_CALLS} times per reply, and a reply reads at most ${MAX_ARTICLES_PER_REPLY} articles. ` +
     `GPT's answer then passes output checks and streams to the drawer. ` +
-    `If the question was spoken, the reply is also read aloud by a voice made on the visitor's device (Kokoro, in the browser on WebGPU); a typed question ends at the drawer. ` +
-    `Separately, and not part of any reply, an outside agent with a key (Claude or Cursor, say) can call my private MCP server at /api/mcp (drawn dashed): ` +
-    `its search_writing tool runs the same Jev filter, rank and merge and returns ${PAGE_SIZE} articles and a cursor to the agent (no Jev sections: the agent's model picks from each article's outline), and its read_article and browse_writing tools read straight from the corpus.`
+    `If the question was spoken, the reply is also read aloud by a voice made on the visitor's device (Kokoro, in the browser on WebGPU); a typed question ends at the drawer.`
 
   const stateOf: StateOf = (k) => (state ? (state[k] ?? 'idle') : undefined)
 
@@ -339,7 +338,7 @@ export default function ReplyDiagram({
       <PickCtx.Provider value={{ measured, pickable, selected, onPick }}>
         <figure className={tone === 'stage' ? 'reply-stage m-0' : 'my-[clamp(20px,3vw,32px)] min-[1120px]:-mx-[100px]'}>
           {/* Desktop */}
-          <svg viewBox="-46 0 816 724" role="img" aria-label={description} className="hidden h-auto w-full min-[760px]:block">
+          <svg viewBox="-46 0 816 568" role="img" aria-label={description} className="hidden h-auto w-full min-[760px]:block">
             <ArrowHead id="reply-arrow-h" />
             <RecordBox x={226} y={0} w={200} />
             <Arrow d="M326,40 V92" k="record" marker="reply-arrow-h" dashed />
@@ -407,29 +406,11 @@ export default function ReplyDiagram({
               <Small x={326} y={468} anchor="middle">{keeps}</Small>
               <Small x={326} y={484} anchor="middle">article text back to GPT</Small>
               <Small x={326} y={500} anchor="middle">{`≤${MAX_READING_CALLS} calls of each tool · ${cap}`}</Small>
-
-              {/* A second way in, after the reply: an outside agent calls the MCP server. Its search is the same Jev filter, rank and merge, drawn again inside the frame; it stops at three cards (no Jev sections: the caller's model reads on demand) */}
-              <Box x={-44} y={548} w={112} title="your agent" sub="Claude, Cursor, …" dashed k="agent" />
-              <Arrow d="M68,569 H104" k="mcp" marker="reply-arrow-h" dashed />
-              <LoopFrame x={94} y={520} w={660} h={140} label="MCP SERVER" note="read-only" dashed k="mcp" />
-              <Box x={106} y={546} w={124} title="MCP server" sub="/api/mcp · 3 tools" dashed k="mcp" />
-              <Arrow d="M230,569 H246" k="mcp" marker="reply-arrow-h" dashed />
-              <Box x={248} y={546} w={90} title="Jev filter" sub={filterSub} dashed k="mcp" />
-              <Arrow d="M338,569 H358" k="mcp" marker="reply-arrow-h" dashed />
-              <Box x={360} y={546} w={90} title="Jev rank" sub={rankSub} dashed k="mcp" />
-              <Arrow d="M450,569 H470" k="mcp" marker="reply-arrow-h" dashed />
-              <Box x={472} y={546} w={104} title="merge" sub="round-robin" accent dashed k="mcp" />
-              <Small x={586} y={563}>{`${PAGE_SIZE} at a time,`}</Small>
-              <Small x={586} y={577}>plus a cursor</Small>
-              <Arrow d="M524,592 V612 H12 V596" k="mcp" marker="reply-arrow-h" dashed />
-              <Small x={118} y={608}>{`search_writing: ${PAGE_SIZE} articles and a cursor back to your agent`}</Small>
-              <Small x={106} y={632}>read_article · browse_writing: straight from the corpus, no search</Small>
-              <Small x={106} y={646}>search_writing skips Jev sections: your model picks from the outline</Small>
             </g>
           </svg>
 
           {/* Mobile */}
-          <svg viewBox="-22 -40 362 1546" role="img" aria-label={description} className="mx-auto block h-auto w-full max-w-[400px] min-[760px]:hidden">
+          <svg viewBox="0 -40 340 1072" role="img" aria-label={description} className="mx-auto block h-auto w-full max-w-[400px] min-[760px]:hidden">
             <ArrowHead id="reply-arrow-v" />
             <Terminal kind="start" cx={170} cy={-28} tx={182} ty={-24} anchor="start" />
             <Arrow d="M170,-21 V-2" k="visitor" marker="reply-arrow-v" />
@@ -490,30 +471,80 @@ export default function ReplyDiagram({
               <Box x={80} y={884} w={180} title="voice, on your device" sub="spoken questions only" dashed k="voice" />
               <Arrow d="M170,930 V946" k="voice" marker="reply-arrow-v" />
               <Terminal kind="end" cx={170} cy={956} tx={184} ty={960} anchor="start" />
-
-              {/* A second way in, after the reply: an outside agent calls the MCP server. Its search is the same Jev filter, rank and merge, drawn again inside the frame; it stops at three cards (no Jev sections) */}
-              <Box x={95} y={1000} w={150} title="your agent" sub="Claude, Cursor, …" dashed k="agent" />
-              <Arrow d="M170,1046 V1094" k="mcp" marker="reply-arrow-v" dashed />
-              <LoopFrame x={0} y={1068} w={340} h={376} label="MCP SERVER" note="" dashed k="mcp" />
-              <Box x={95} y={1096} w={150} title="MCP server" sub="/api/mcp · 3 tools" dashed k="mcp" />
-              <Arrow d="M170,1142 V1162" k="mcp" marker="reply-arrow-v" dashed />
-              <Box x={95} y={1164} w={150} title="Jev filter" sub={filterSub} dashed k="mcp" />
-              <Arrow d="M170,1210 V1230" k="mcp" marker="reply-arrow-v" dashed />
-              <Box x={95} y={1232} w={150} title="Jev rank" sub={rankSub} dashed k="mcp" />
-              <Arrow d="M170,1278 V1298" k="mcp" marker="reply-arrow-v" dashed />
-              <Box x={95} y={1300} w={150} title="merge" sub="round-robin" accent dashed k="mcp" />
-              <Arrow d="M245,1323 H322 V1023 H247" k="mcp" marker="reply-arrow-v" dashed />
-              <Small x={318} y={1180} anchor="end">{`${PAGE_SIZE} cards`}</Small>
-              <Small x={318} y={1194} anchor="end">+ cursor</Small>
-              <Small x={170} y={1374} anchor="middle">read_article · browse_writing:</Small>
-              <Small x={170} y={1388} anchor="middle">straight from the corpus</Small>
-              <Small x={170} y={1410} anchor="middle">search skips Jev sections:</Small>
-              <Small x={170} y={1424} anchor="middle">your model picks from the outline</Small>
             </g>
           </svg>
         </figure>
       </PickCtx.Provider>
       </TopicsCtx.Provider>
     </StateCtx.Provider>
+  )
+}
+
+
+/**
+ * The MCP server on its own, for /colophon/mcp: an outside agent with a key calls the server, whose
+ * search_writing runs the same Jev filter, rank and merge as Ask Titus and hands back a page of cards
+ * and a cursor (no Jev sections: the agent's model picks from each article's outline); read_article
+ * and browse_writing read straight from the corpus. Drawn dashed, as a still figure: no replay lights it.
+ * The same coordinates the reply diagram once used, shifted to the top: a row on desktop, a column on mobile.
+ */
+export function McpDiagram({ articleCount }: Readonly<{ articleCount: number }>) {
+  const filterSub = `noul × ${articleCount}`
+  const rankSub = `score × top ${STAGE2_MAX}`
+  const description =
+    `Your agent (Claude or Cursor, say) calls my private MCP server at /api/mcp with a key. ` +
+    `Its search_writing tool runs a Jev filter (noul: one yes/no question per article, ${articleCount} articles), then a Jev rank (score: a graded 0–3 score for up to ${STAGE2_MAX} survivors), ` +
+    `then merges the topics round-robin and returns ${PAGE_SIZE} articles and a cursor to your agent; following the cursor returns the next ${PAGE_SIZE} without searching again. ` +
+    `It skips Jev sections: your agent's model picks from each article's outline. read_article and browse_writing read straight from the corpus, with no search.`
+
+  return (
+    <figure className="m-0">
+      {/* Desktop */}
+      <svg viewBox="-46 0 804 156" role="img" aria-label={description} className="hidden h-auto w-full min-[760px]:block">
+        <ArrowHead id="mcp-arrow-h" />
+        <g transform="translate(0,-512)">
+          <Box x={-44} y={548} w={112} title="your agent" sub="Claude, Cursor, …" dashed k="agent" />
+          <Arrow d="M68,569 H104" k="mcp" marker="mcp-arrow-h" dashed />
+          <LoopFrame x={94} y={520} w={660} h={140} label="MCP SERVER" note="read-only" dashed k="mcp" />
+          <Box x={106} y={546} w={124} title="MCP server" sub="/api/mcp · 3 tools" dashed k="mcp" />
+          <Arrow d="M230,569 H246" k="mcp" marker="mcp-arrow-h" dashed />
+          <Box x={248} y={546} w={90} title="Jev filter" sub={filterSub} dashed k="mcp" />
+          <Arrow d="M338,569 H358" k="mcp" marker="mcp-arrow-h" dashed />
+          <Box x={360} y={546} w={90} title="Jev rank" sub={rankSub} dashed k="mcp" />
+          <Arrow d="M450,569 H470" k="mcp" marker="mcp-arrow-h" dashed />
+          <Box x={472} y={546} w={104} title="merge" sub="round-robin" accent dashed k="mcp" />
+          <Small x={586} y={563}>{`${PAGE_SIZE} at a time,`}</Small>
+          <Small x={586} y={577}>plus a cursor</Small>
+          <Arrow d="M524,592 V612 H12 V596" k="mcp" marker="mcp-arrow-h" dashed />
+          <Small x={118} y={608}>{`search_writing: ${PAGE_SIZE} articles and a cursor back to your agent`}</Small>
+          <Small x={106} y={632}>read_article · browse_writing: straight from the corpus, no search</Small>
+          <Small x={106} y={646}>search_writing skips Jev sections: your model picks from the outline</Small>
+        </g>
+      </svg>
+
+      {/* Mobile */}
+      <svg viewBox="-2 0 344 456" role="img" aria-label={description} className="mx-auto block h-auto w-full max-w-[400px] min-[760px]:hidden">
+        <ArrowHead id="mcp-arrow-v" />
+        <g transform="translate(0,-996)">
+          <Box x={95} y={1000} w={150} title="your agent" sub="Claude, Cursor, …" dashed k="agent" />
+          <Arrow d="M170,1046 V1094" k="mcp" marker="mcp-arrow-v" dashed />
+          <LoopFrame x={0} y={1068} w={340} h={376} label="MCP SERVER" note="" dashed k="mcp" />
+          <Box x={95} y={1096} w={150} title="MCP server" sub="/api/mcp · 3 tools" dashed k="mcp" />
+          <Arrow d="M170,1142 V1162" k="mcp" marker="mcp-arrow-v" dashed />
+          <Box x={95} y={1164} w={150} title="Jev filter" sub={filterSub} dashed k="mcp" />
+          <Arrow d="M170,1210 V1230" k="mcp" marker="mcp-arrow-v" dashed />
+          <Box x={95} y={1232} w={150} title="Jev rank" sub={rankSub} dashed k="mcp" />
+          <Arrow d="M170,1278 V1298" k="mcp" marker="mcp-arrow-v" dashed />
+          <Box x={95} y={1300} w={150} title="merge" sub="round-robin" accent dashed k="mcp" />
+          <Arrow d="M245,1323 H322 V1023 H247" k="mcp" marker="mcp-arrow-v" dashed />
+          <Small x={318} y={1180} anchor="end">{`${PAGE_SIZE} cards`}</Small>
+          <Small x={318} y={1194} anchor="end">+ cursor</Small>
+          <Small x={170} y={1374} anchor="middle">read_article · browse_writing:</Small>
+          <Small x={170} y={1388} anchor="middle">straight from the corpus</Small>
+          <Small x={170} y={1410} anchor="middle">search skips Jev sections:</Small>
+          <Small x={170} y={1424} anchor="middle">your model picks from the outline</Small>
+        </g>
+      </svg>
+    </figure>
   )
 }

@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MCP_PATH, MCP_URL } from "@/lib/content";
 import { loadColophonTraces } from "@/lib/colophon-traces-load";
 import { loadScorecard, type Scorecard } from "@/lib/eval-results";
 import type { Recording } from "@/lib/colophon-trace";
@@ -774,6 +775,7 @@ describe("ColophonPage MCP section (#mcp)", () => {
 
   beforeEach(() => {
     jest.mocked(loadScorecard).mockReturnValue(null);
+    jest.mocked(loadColophonTraces).mockReturnValue(null);
   });
 
   it("is a section with the stable id mcp, headed by its title", () => {
@@ -812,43 +814,49 @@ describe("ColophonPage MCP section (#mcp)", () => {
     expect(occurrences).toBe(1);
   });
 
-  it("says the server is private, with a mailto link to write for a key, in amber and underlined", () => {
+  it("says it is a read-only server for my articles that needs a key", () => {
     render(<ColophonPage />);
 
-    const section = mcpSection();
-    expect(section.textContent).toMatch(/this server is private/);
-    const link = within(section).getByRole("link", { name: "write to me for a key" });
-    expect(link).toHaveAttribute("href", "mailto:tituslhy@gmail.com");
+    const text = mcpSection().textContent ?? "";
+    expect(text).toMatch(/read-only/);
+    expect(text).toMatch(/needs a key/);
+  });
+
+  it("links to the MCP page with a How to connect it link, in amber and underlined", () => {
+    render(<ColophonPage />);
+
+    const link = within(mcpSection()).getByRole("link", { name: "How to connect it →" });
+    expect(link).toHaveAttribute("href", MCP_PATH);
+    expect(link).toHaveAttribute("href", "/colophon/mcp");
     expect(link).toHaveClass("text-amber");
     expect(link).toHaveClass("underline");
   });
 
-  it("has no copy buttons, and no server URL, setup command or client config anywhere in the section", () => {
+  it("has no copy buttons, no rows and no code: the URL, setup commands and client config live on the MCP page", () => {
     render(<ColophonPage />);
 
     const section = mcpSection();
     expect(within(section).queryAllByRole("button")).toHaveLength(0);
-    const text = section.textContent ?? "";
+    expect(section.querySelectorAll("pre, code")).toHaveLength(0);
+    expect(section.querySelectorAll("ul, ol, table")).toHaveLength(0);
+  });
+
+  it("has no server URL, setup command or client config anywhere in the section", () => {
+    render(<ColophonPage />);
+
+    const text = mcpSection().textContent ?? "";
+    expect(text).not.toContain(MCP_URL);
     expect(text).not.toContain("/api/mcp");
     expect(text).not.toContain("claude mcp add");
     expect(text).not.toContain("mcpServers");
   });
 
-  it.each(["search_writing", "read_article", "browse_writing"])("names the %s tool in code", (name) => {
-    render(<ColophonPage />);
-
-    expect(within(mcpSection()).getByText(name, { selector: "code" })).toBeInTheDocument();
-  });
-
-  it("gives the Limits and privacy row exactly, with no promise about request rates", () => {
+  it("has no Limits or Privacy rows and no rate promise in the section", () => {
     render(<ColophonPage />);
 
     const section = mcpSection();
-    expect(
-      within(section).getByText("Keys only. I log which key called, with timing and counts, never your search terms.", { selector: "p" })
-    ).toBeInTheDocument();
+    expect(within(section).queryByRole("heading", { name: /limits|privacy/i })).toBeNull();
     const text = section.textContent ?? "";
-    expect(text).not.toContain("only timing and counts");
     expect(text).not.toContain("20 requests");
     expect(text).not.toContain("10 new searches");
   });
@@ -859,7 +867,7 @@ describe("ColophonPage MCP section (#mcp)", () => {
     const text = mcpSection().textContent ?? "";
     expect(text).not.toContain("!");
     // Emoji are astral characters (surrogate pairs) or in the dingbat block; no u-flag needed for the target.
-    expect(text).not.toMatch(/[\uD800-\uDFFF]|[\u2600-\u27BF]/);
+    expect(text).not.toMatch(/[\uD800-\uDFFF]|[☀-➿]/);
   });
 
   it("the stack section names mcp-handler", () => {
@@ -886,3 +894,67 @@ describe("ColophonPage MCP section (#mcp)", () => {
     expect(item).toContain("Jev");
   });
 });
+
+describe("ColophonPage tab row and MCP pointers", () => {
+  beforeEach(() => {
+    jest.mocked(loadScorecard).mockReturnValue(null);
+  });
+
+  it("renders the Ask Titus page tabs with How it works as the current page", () => {
+    render(<ColophonPage />);
+
+    const nav = screen.getByRole("navigation", { name: "Ask Titus pages" });
+    expect(within(nav).getByRole("link", { name: "How it works" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "As an MCP" })).toHaveAttribute("href", MCP_PATH);
+    expect(within(nav).getByRole("link", { name: "As an MCP" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("points to the MCP page under the reply diagram when there are no recorded replies", () => {
+    jest.mocked(loadColophonTraces).mockReturnValue(null);
+    render(<ColophonPage />);
+
+    const link = screen.getByRole("link", { name: "Ask Titus as an MCP →" });
+    expect(link).toHaveAttribute("href", MCP_PATH);
+    expect(link.closest("#mcp")).toBeNull();
+  });
+
+  it("points to the MCP page under the Try it panel when there is a recorded reply", () => {
+    jest.mocked(loadColophonTraces).mockReturnValue([recording]);
+    render(<ColophonPage />);
+
+    const panel = screen.getByRole("region", { name: TRY_IT_REGION });
+    const link = screen.getByRole("link", { name: "Ask Titus as an MCP →" });
+    expect(link).toHaveAttribute("href", MCP_PATH);
+    expect(link.closest("#mcp")).toBeNull();
+    // Placed just after the Try it panel, not inside it.
+    expect(panel.contains(link)).toBe(false);
+    expect(panel.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe.each([
+  ["without recorded replies", null],
+  ["with a recorded reply", [recording]],
+] as const)("ColophonPage has no MCP URL or setup anywhere, %s", (_label, traces) => {
+  beforeEach(() => {
+    jest.mocked(loadScorecard).mockReturnValue(null);
+    jest.mocked(loadColophonTraces).mockReturnValue(traces as Recording[] | null);
+  });
+
+  it.each(["MCP_URL", "/api/mcp", "claude mcp add", "mcpServers"])("never shows %s in the page text or markup", (needle) => {
+    const { container } = render(<ColophonPage />);
+
+    const probe = needle === "MCP_URL" ? MCP_URL : needle;
+    expect(container.textContent ?? "").not.toContain(probe);
+    expect(container.innerHTML).not.toContain(probe);
+    expect(document.body.textContent ?? "").not.toContain(probe);
+  });
+
+  it("keeps the MCP page link as the only way to the server", () => {
+    const { container } = render(<ColophonPage />);
+
+    expect(container.querySelectorAll(`a[href="${MCP_PATH}"]`).length).toBeGreaterThan(0);
+    expect(container.innerHTML).not.toMatch(/href="[^"]*\/api\/mcp/);
+  });
+});
+

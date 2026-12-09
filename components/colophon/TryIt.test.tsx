@@ -939,12 +939,11 @@ describe("TryIt playback", () => {
     playTo(1500);
 
     expect(screen.getAllByText("round 1 · 0.90s")).toHaveLength(2);
-    // Four, not two: the reply flow's filter in each SVG has not finished yet, and the MCP frame's
-    // own idle copy of the filter box adds one per SVG.
+    // Two, one per SVG: the reply flow's filter has not finished yet. The MCP server is not in this figure.
     const filterSubs = Array.from(container.querySelectorAll("text")).filter((t) => t.textContent === "noul × 65");
-    expect(filterSubs).toHaveLength(4);
-    expect(filterSubs.filter((t) => t.closest('g[data-k="mcp"]'))).toHaveLength(2);
+    expect(filterSubs).toHaveLength(2);
     expect(filterSubs.filter((t) => t.closest('g[data-k="filter"]'))).toHaveLength(2);
+    expect(container.querySelectorAll('g[data-k="mcp"]')).toHaveLength(0);
   });
 
   it("shows the measures as the boxes finish, and the totals at the end", () => {
