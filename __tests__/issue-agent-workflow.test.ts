@@ -2,6 +2,8 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
+import os from 'os';
+import { spawnSync } from 'child_process';
 
 // Security-shape guards for the single-job issue agent workflow and its per-track managed Claude policies.
 const WORKFLOW_PATH = ['.github', 'workflows', 'issue-agent.yml'];
@@ -116,6 +118,7 @@ const COMMAND_PREFIXES = ['bash .github/issue-agent/', 'git ', 'npm ', 'npx '];
 
 type Step = {
   id?: string;
+  name?: string;
   if?: string;
   uses?: string;
   run?: string;
@@ -581,5 +584,129 @@ describe('issue-agent workflow', () => {
       offending[file] = cmds.filter((c) => !commandAllowed(rules, c));
     }
     expect({ emptyFiles, offending }).toEqual({ emptyFiles: [], offending: { 'bug.md': [], 'feature.md': [] } });
+  });
+});
+
+// The usage step (shared with the articles check) and the notices built on it.
+describe('issue-agent usage step and notices', () => {
+  const USAGE_SCRIPT = '.github/shared/claude-usage.sh';
+  const DEDUPE_PREFIX = 'Heads-up: Claude usage';
+
+  beforeAll(() => {
+    raw = readRepoFile(WORKFLOW_PATH);
+    wf = yaml.load(raw) as Workflow;
+  });
+
+  function usageStep(): Step {
+    const s = steps().find((x) => x.id === 'usage');
+    if (!s) throw new Error('job "agent" has no step with id "usage"');
+    return s;
+  }
+
+  it('the usage step runs always() right after claude and reads its execution file through env', () => {
+    const idx = steps().findIndex((s) => s.id === 'usage');
+    const usage = usageStep();
+    expect({
+      afterClaude: idx === claudeIndex() + 1,
+      always: (usage.if ?? '') === 'always()',
+      exec: usage.env?.EXEC,
+      runsSharedScript: (usage.run ?? '').includes(`bash ${USAGE_SCRIPT}`),
+      writesOutputs: (usage.run ?? '').includes('>> "$GITHUB_OUTPUT"'),
+      interpolatesInRun: /\$\{\{/.test(usage.run ?? ''),
+    }).toEqual({
+      afterClaude: true,
+      always: true,
+      exec: '${{ steps.claude.outputs.execution_file }}',
+      runsSharedScript: true,
+      writesOutputs: true,
+      interpolatesInRun: false,
+    });
+  });
+
+  it('the usage script is the one shared file (no copy in the issue agent folder)', () => {
+    expect(fs.existsSync(path.join(process.cwd(), USAGE_SCRIPT))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), '.github/issue-agent/claude-usage.sh'))).toBe(false);
+  });
+
+  it('the stop notice fires on failure, cancel, or a usage limit, and words the limit case', () => {
+    const notice = steps().find((s) => (s.run ?? '').includes('gh issue comment "$ISSUE"') && (s.run ?? '').includes('STATE'));
+    const cond = notice?.if ?? '';
+    expect({
+      found: notice !== undefined,
+      failure: cond.includes('failure()'),
+      cancelled: cond.includes('cancelled()'),
+      limit: cond.includes("steps.usage.outputs.state == 'limit'"),
+      passesState: notice?.env?.STATE,
+      passesDetail: notice?.env?.DETAIL,
+      limitWording: (notice?.run ?? '').includes("couldn't finish: $DETAIL"),
+      genericWording: (notice?.run ?? '').includes('stopped before finishing'),
+    }).toEqual({
+      found: true,
+      failure: true,
+      cancelled: true,
+      limit: true,
+      passesState: '${{ steps.usage.outputs.state }}',
+      passesDetail: '${{ steps.usage.outputs.detail }}',
+      limitWording: true,
+      genericWording: true,
+    });
+  });
+
+  it('the warning step runs only on state warning, writes the step summary, and dedupes against existing heads-ups', () => {
+    const warn = steps().find((s) => s.name === 'Warn that Claude usage is close to the limit');
+    const run = warn?.run ?? '';
+    expect({
+      found: warn !== undefined,
+      cond: warn?.if,
+      summary: run.includes('>> "$GITHUB_STEP_SUMMARY"'),
+      listsComments: run.includes(`gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate`),
+      onlyBotComments: run.includes('github-actions[bot]'),
+      dedupePrefix: run.includes(`startswith("${DEDUPE_PREFIX}")`),
+      postsWhenNone: run.includes('if [ "$seen" = "0" ]; then') && run.includes('gh issue comment "$ISSUE"'),
+      detail: warn?.env?.DETAIL,
+    }).toEqual({
+      found: true,
+      cond: "steps.usage.outputs.state == 'warning'",
+      summary: true,
+      listsComments: true,
+      onlyBotComments: true,
+      dedupePrefix: true,
+      postsWhenNone: true,
+      detail: '${{ steps.usage.outputs.detail }}',
+    });
+  });
+
+  it('the warning comment is written as "Heads-up: <detail>", the prefix the dedupe looks for', () => {
+    const warn = steps().find((s) => s.name === 'Warn that Claude usage is close to the limit');
+    expect((warn?.run ?? '').includes('--body "Heads-up: $DETAIL ')).toBe(true);
+  });
+
+  it('the comment the warning step posts ("Heads-up: <detail>") begins with the dedupe prefix, using the real script', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ia-link-'));
+    try {
+      const exec = path.join(dir, 'exec.json');
+      fs.writeFileSync(
+        exec,
+        JSON.stringify([
+          {
+            type: 'rate_limit_event',
+            rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'five_hour', utilization: 0.8, resets_at: 1796688000 },
+          },
+        ]),
+      );
+      const result = spawnSync('bash', [path.join(process.cwd(), USAGE_SCRIPT), exec], { encoding: 'utf8' });
+      const detail = /^detail=(.*)$/m.exec(result.stdout)?.[1] ?? '';
+      expect({
+        state: /^state=(.*)$/m.exec(result.stdout)?.[1],
+        commentStartsWithPrefix: `Heads-up: ${detail}`.startsWith(DEDUPE_PREFIX),
+      }).toEqual({ state: 'warning', commentStartsWithPrefix: true });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the usage step does not run on the warning or limit notices themselves (no second usage read)', () => {
+    const readers = steps().filter((s) => (s.run ?? '').includes(USAGE_SCRIPT));
+    expect(readers.map((s) => s.id)).toEqual(['usage']);
   });
 });

@@ -14,6 +14,7 @@
 #   `articles/practice-<run id>`; close it and delete the branch.
 # - Needs Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests". A PR opened
 #   with the workflow token doesn't start other workflows, so this job runs the tests and build itself.
+# - Then Claude fact-checks the drafted notes and comments on the PR (job `check`, articles-check.yml). Advisory only.
 # - Two starters: the Vercel schedule (app/api/articles-sync, 08:17 within ~15 min) sends `source: vercel`, and GitHub's
 #   own cron is the backup (often hours late). run-name titles each run by its starter; GitHub still lists Vercel's
 #   runs as "Manually run by" the dispatch token's owner.
@@ -51,6 +52,9 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      branch: ${{ steps.commit.outputs.branch }}
     env:
       GH_TOKEN: ${{ github.token }}
       # Reaches the shell only through the environment, never through ${{ }} inside a run: script.
@@ -147,6 +151,7 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
       - name: Open the PR
+        id: pr
         if: steps.status.outputs.status == 'added'
         env:
           BRANCH: ${{ steps.commit.outputs.branch }}
@@ -162,7 +167,9 @@ jobs:
           else
             cp "$RUNNER_TEMP/pr-body.md" "$RUNNER_TEMP/pr-body-final.md"
           fi
-          gh pr create --base main --head "$BRANCH" --title "$title" --label new-article "${flags[@]}" --body-file "$RUNNER_TEMP/pr-body-final.md"
+          url=$(gh pr create --base main --head "$BRANCH" --title "$title" --label new-article "${flags[@]}" --body-file "$RUNNER_TEMP/pr-body-final.md")
+          echo "$url"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
 
       # A one-off failure (Medium answered 403 once) opened an articles-sync issue; a good run closes it again.
       # Last on purpose: with the default success() it runs only when every step before it passed (a skipped step
@@ -185,3 +192,18 @@ jobs:
           else
             gh issue create --title "The articles sync failed" --label articles-sync --body "$body"
           fi
+
+  # Claude fact-checks the drafted notes and comments on the PR (articles-check.yml). Its own job, so the OpenAI key
+  # and the Claude token never share one. always(): a PR that opened is checked even if a later sync step failed.
+  check:
+    needs: sync
+    if: always() && needs.sync.outputs.pr != ''
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/articles-check.yml
+    with:
+      ref: ${{ needs.sync.outputs.branch }}
+      pr: ${{ needs.sync.outputs.pr }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

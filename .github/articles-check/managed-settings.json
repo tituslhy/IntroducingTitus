@@ -1,0 +1,30 @@
+{
+  "allowManagedPermissionRulesOnly": true,
+  "permissions": {
+    "allow": [
+      "Read(.articles-check/**)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(//proc/**)",
+      "Read(~/.claude/**)",
+      "Read(**/.git/**)",
+      "Agent",
+      "Bash",
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "Glob",
+      "Grep"
+    ],
+    "denyInsteadOfPrompting": true
+  },
+  "sandbox": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,585 @@
+/** @jest-environment node */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawnSync, type SpawnSyncReturns } from 'child_process';
+
+// Behaviour tests for the articles check helpers and the shared Claude usage reader:
+//   .github/shared/claude-usage.sh      (also used by the issue agent)
+//   .github/articles-check/prepare.sh   (writes .articles-check/<slug>/ for the checker)
+//   .github/articles-check/report.sh    (turns the checker's output into a PR comment)
+// Each script runs under bash with fake `gh` / `git` binaries first on PATH, which log their argv to CALLS_LOG.
+
+type Result = SpawnSyncReturns<string>;
+type Env = Record<string, string>;
+
+// 1796688000 is Tue 08 Dec 2026 00:00 UTC, which is 08:00 in Singapore (UTC+8).
+const RESETS_AT_S = 1796688000;
+const RESETS_AT_SGT = 'Tue 08 Dec 08:00 SGT';
+
+const GH_FAKE = `#!/usr/bin/env bash
+printf 'gh %s\\n' "$*" >> "$CALLS_LOG"
+exit 0
+`;
+
+const GIT_FAKE = `#!/usr/bin/env bash
+printf 'git %s\\n' "$*" >> "$CALLS_LOG"
+if [ "$1" = "diff" ]; then cat "\${FAKE_GIT_DIFF:-/dev/null}"; fi
+exit 0
+`;
+
+const madeDirs: string[] = [];
+
+function repoPath(...parts: string[]): string {
+  return path.join(process.cwd(), ...parts);
+}
+
+function makeSandbox(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-'));
+  madeDirs.push(dir);
+  fs.mkdirSync(path.join(dir, 'bin'));
+  fs.writeFileSync(path.join(dir, 'bin', 'gh'), GH_FAKE, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'bin', 'git'), GIT_FAKE, { mode: 0o755 });
+  return dir;
+}
+
+function callsLog(dir: string): string[] {
+  const file = path.join(dir, 'calls.log');
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.length > 0);
+}
+
+function runBash(script: string, args: string[], cwd: string, vars: Env = {}): Result {
+  return spawnSync('bash', [script, ...args], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 20000,
+    // Deliberately not spreading process.env: only what each test sets reaches the script.
+    env: {
+      PATH: `${cwd}/bin:${process.env.PATH ?? ''}`,
+      CALLS_LOG: path.join(cwd, 'calls.log'),
+      TMPDIR: process.env.TMPDIR ?? os.tmpdir(),
+      NODE_ENV: 'test',
+      ...vars,
+    },
+  });
+}
+
+function writeFixture(dir: string, name: string, content: string): string {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+// ---------------------------------------------------------------------------
+// claude-usage.sh
+// ---------------------------------------------------------------------------
+
+type UsageOut = { state: string; detail: string; lines: string[] };
+
+function usage(exec: string | undefined, fixture?: string): UsageOut {
+  const dir = makeSandbox();
+  const file = fixture === undefined ? undefined : writeFixture(dir, 'exec.json', fixture);
+  const arg = exec ?? file ?? '';
+  const result = runBash(repoPath('.github/shared/claude-usage.sh'), arg ? [arg] : [], dir);
+  if (result.status !== 0) throw new Error(`claude-usage.sh exited ${result.status}: ${result.stderr}`);
+  const lines = result.stdout.split('\n').filter((l) => l.length > 0);
+  const state = lines.find((l) => l.startsWith('state='))?.slice('state='.length) ?? '';
+  const detail = lines.find((l) => l.startsWith('detail='))?.slice('detail='.length) ?? '';
+  return { state, detail, lines };
+}
+
+describe('claude-usage.sh', () => {
+  afterEach(() => {
+    for (const dir of madeDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('warns with the percentage used and the reset time in SGT for an allowed_warning event', () => {
+    const exec = JSON.stringify([
+      { type: 'system' },
+      {
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'allowed_warning',
+          rate_limit_type: 'five_hour',
+          utilization: 0.87,
+          resets_at: RESETS_AT_S,
+        },
+      },
+    ]);
+    expect(usage(undefined, exec)).toEqual({
+      state: 'warning',
+      detail: `Claude usage is close to the 5-hour session limit (87% used), resets ${RESETS_AT_SGT}.`,
+      lines: [
+        'state=warning',
+        `detail=Claude usage is close to the 5-hour session limit (87% used), resets ${RESETS_AT_SGT}.`,
+      ],
+    });
+  });
+
+  it('reads reset times given in milliseconds the same as seconds', () => {
+    const seconds = usage(undefined, JSON.stringify({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'seven_day', utilization: 0.5, resets_at: RESETS_AT_S },
+    }));
+    const millis = usage(undefined, JSON.stringify({
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'seven_day', utilization: 0.5, resets_at: RESETS_AT_S * 1000 },
+    }));
+    expect(millis.detail).toBe(seconds.detail);
+    expect(millis.detail).toContain(`resets ${RESETS_AT_SGT}`);
+  });
+
+  it('reports a rejected rate_limit_event as a limit, with the reset in SGT from milliseconds', () => {
+    const exec = JSON.stringify([
+      {
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          status: 'rejected',
+          rate_limit_type: 'seven_day',
+          resets_at: RESETS_AT_S * 1000,
+        },
+      },
+    ]);
+    expect(usage(undefined, exec)).toEqual({
+      state: 'limit',
+      detail: `Claude usage limit reached (weekly limit, resets ${RESETS_AT_SGT}).`,
+      lines: ['state=limit', `detail=Claude usage limit reached (weekly limit, resets ${RESETS_AT_SGT}).`],
+    });
+  });
+
+  it('a rejected event beats a warning that came before it', () => {
+    const exec = JSON.stringify([
+      { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'five_hour', utilization: 0.9 } },
+      { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rate_limit_type: 'five_hour' } },
+    ]);
+    const out = usage(undefined, exec);
+    expect({ state: out.state, detail: out.detail }).toEqual({
+      state: 'limit',
+      detail: 'Claude usage limit reached (5-hour session limit).',
+    });
+  });
+
+  it('reads a 429 error result as a limit, quoting the result text', () => {
+    const exec = JSON.stringify([
+      { type: 'result', is_error: true, api_error_status: 429, result: 'API Error: 429 slow down' },
+    ]);
+    expect(usage(undefined, exec)).toMatchObject({
+      state: 'limit',
+      detail: 'Claude usage limit reached: API Error: 429 slow down',
+    });
+  });
+
+  it.each([
+    "You've hit your limit · resets 5pm",
+    "You've hit your weekly limit",
+    'Claude AI usage limit reached|1796688000',
+  ])('reads an error result whose text says it is a usage limit as a limit: %s', (text) => {
+    const exec = JSON.stringify([{ type: 'result', is_error: true, result: text }]);
+    expect(usage(undefined, exec).state).toBe('limit');
+  });
+
+  it.each([
+    'Reached max turns limit',
+    'Error: context limit reached',
+    'Turn limit reached before the check finished',
+    'Error: rate limit exceeded',
+    'rate limit',
+  ])('an error result that is not a usage limit (no 429) is ok, not a limit: %s', (text) => {
+    const exec = JSON.stringify([{ type: 'result', is_error: true, result: text }]);
+    expect(usage(undefined, exec)).toMatchObject({ state: 'ok', detail: '' });
+  });
+
+  it('a rate-limit style error with HTTP 429 is still a limit (the status, not the text, decides)', () => {
+    const exec = JSON.stringify([
+      { type: 'result', is_error: true, api_error_status: 429, result: 'Error: context limit reached' },
+    ]);
+    expect(usage(undefined, exec).state).toBe('limit');
+  });
+
+  it('a single object (not an array) is read the same way', () => {
+    const exec = JSON.stringify({ type: 'result', is_error: true, api_error_status: 429, result: 'Too many requests' });
+    expect(usage(undefined, exec).state).toBe('limit');
+  });
+
+  it('a successful run with no events is ok, with an empty detail', () => {
+    const exec = JSON.stringify([
+      { type: 'system' },
+      { type: 'result', is_error: false, result: 'Done.' },
+    ]);
+    expect(usage(undefined, exec)).toEqual({
+      state: 'ok',
+      detail: '',
+      lines: ['state=ok', 'detail='],
+    });
+  });
+
+  it('an error that does not read like a usage limit is not a limit (and is not a warning)', () => {
+    const exec = JSON.stringify([{ type: 'result', is_error: true, api_error_status: 500, result: 'Something broke' }]);
+    expect(usage(undefined, exec)).toMatchObject({ state: 'ok', detail: '' });
+  });
+
+  it('a result that mentions "rate limit" but is not an error is not a limit', () => {
+    const exec = JSON.stringify([{ type: 'result', is_error: false, result: 'Explained the rate limit in the docs.' }]);
+    expect(usage(undefined, exec)).toMatchObject({ state: 'ok', detail: '' });
+  });
+
+  it('keeps the detail to one line even when the result text has newlines', () => {
+    const exec = JSON.stringify([
+      { type: 'result', is_error: true, result: 'usage limit reached\nsecond line\r\nthird' },
+    ]);
+    const out = usage(undefined, exec);
+    expect(out.state).toBe('limit');
+    expect(out.lines).toHaveLength(2);
+    expect(out.detail).toBe('Claude usage limit reached: usage limit reached second line  third');
+  });
+
+  it('an unparseable file is unknown, one line, never a failure', () => {
+    const out = usage(undefined, '{ this is not json');
+    expect(out).toEqual({ state: 'unknown', detail: '', lines: ['state=unknown', 'detail='] });
+  });
+
+  it('an empty file is unknown', () => {
+    expect(usage(undefined, '').state).toBe('unknown');
+  });
+
+  it('a missing file is unknown', () => {
+    const dir = makeSandbox();
+    const result = runBash(repoPath('.github/shared/claude-usage.sh'), [path.join(dir, 'nope.json')], dir);
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: 'state=unknown\ndetail=\n',
+    });
+  });
+
+  it('no argument at all is unknown', () => {
+    const dir = makeSandbox();
+    const result = runBash(repoPath('.github/shared/claude-usage.sh'), [], dir);
+    expect(result.stdout).toBe('state=unknown\ndetail=\n');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// prepare.sh
+// ---------------------------------------------------------------------------
+
+const ARTICLES = [
+  { slug: 'alpha-post', title: 'Alpha Post', body: 'Alpha body text' },
+  { slug: 'beta-post', title: 'Beta Post', body: 'Beta line one\n\nBeta line two' },
+  { slug: 'delta-post', title: 'Delta Post', body: 'Only in the articles file' },
+];
+const NOTES = {
+  'alpha-post': {
+    summary: 'Alpha summary',
+    keywords: ['alpha', 'agents'],
+    sections: { intro: 'Intro note' },
+    reviewed: true,
+  },
+  'beta-post': {
+    summary: 'Beta summary',
+    keywords: ['beta'],
+    sections: { intro: 'Beta intro', end: 'Beta end' },
+    reviewed: false,
+  },
+};
+
+function contentSandbox(): string {
+  const dir = makeSandbox();
+  fs.mkdirSync(path.join(dir, 'content', 'feed-posts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'content', 'articles.json'), JSON.stringify(ARTICLES));
+  // delta-post is deliberately missing from the notes.
+  const { 'alpha-post': alpha, 'beta-post': beta } = NOTES;
+  fs.writeFileSync(path.join(dir, 'content', 'article-notes.json'), JSON.stringify({ 'alpha-post': alpha, 'beta-post': beta }));
+  return dir;
+}
+
+function prepare(dir: string, vars: Env = {}): Result {
+  return runBash(repoPath('.github/articles-check/prepare.sh'), [], dir, vars);
+}
+
+function slugDirs(dir: string): string[] {
+  const root = path.join(dir, '.articles-check');
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root).sort();
+}
+
+describe('prepare.sh', () => {
+  afterEach(() => {
+    for (const dir of madeDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('with SLUGS, writes article.md and notes.json for each slug and prints slugs=', () => {
+    const dir = contentSandbox();
+    const result = prepare(dir, { SLUGS: 'alpha-post,beta-post' });
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: 'slugs=alpha-post,beta-post\n',
+    });
+    expect(fs.readFileSync(path.join(dir, '.articles-check/alpha-post/article.md'), 'utf8')).toBe(
+      '# Alpha Post\n\nAlpha body text\n',
+    );
+    expect(fs.readFileSync(path.join(dir, '.articles-check/beta-post/article.md'), 'utf8')).toBe(
+      '# Beta Post\n\nBeta line one\n\nBeta line two\n',
+    );
+  });
+
+  it('notes.json holds only summary, keywords and sections', () => {
+    const dir = contentSandbox();
+    prepare(dir, { SLUGS: 'alpha-post' });
+    const notes = JSON.parse(fs.readFileSync(path.join(dir, '.articles-check/alpha-post/notes.json'), 'utf8'));
+    expect(notes).toEqual({
+      summary: 'Alpha summary',
+      keywords: ['alpha', 'agents'],
+      sections: { intro: 'Intro note' },
+    });
+  });
+
+  it('tolerates spaces around the comma-separated slugs', () => {
+    const dir = contentSandbox();
+    const result = prepare(dir, { SLUGS: ' alpha-post , beta-post ' });
+    expect(result.stdout).toBe('slugs=alpha-post,beta-post\n');
+  });
+
+  it('skips slugs that are not slugs (path tricks, uppercase, leading dash) and creates nothing outside the folder', () => {
+    const dir = contentSandbox();
+    const result = prepare(dir, { SLUGS: '../evil,UPPER,-x,alpha-post' });
+    expect({
+      stdout: result.stdout,
+      skippedNotes: (result.stderr.match(/skipping a slug that isn't one/g) ?? []).length,
+      dirs: slugDirs(dir),
+      evilOutside: fs.existsSync(path.join(dir, 'evil')),
+    }).toEqual({
+      stdout: 'slugs=alpha-post\n',
+      skippedNotes: 3,
+      dirs: ['alpha-post'],
+      evilOutside: false,
+    });
+  });
+
+  it('skips a slug that is in neither content file', () => {
+    const dir = contentSandbox();
+    const result = prepare(dir, { SLUGS: 'gamma-post' });
+    expect({ stdout: result.stdout, dirs: slugDirs(dir), stderrNamesIt: result.stderr.includes('gamma-post') }).toEqual({
+      stdout: 'slugs=\n',
+      dirs: [],
+      stderrNamesIt: true,
+    });
+  });
+
+  it('skips a slug that is in the articles file but has no notes', () => {
+    const dir = contentSandbox();
+    const result = prepare(dir, { SLUGS: 'delta-post,alpha-post' });
+    expect({ stdout: result.stdout, dirs: slugDirs(dir) }).toEqual({
+      stdout: 'slugs=alpha-post\n',
+      dirs: ['alpha-post'],
+    });
+  });
+
+  it('wipes a stale .articles-check folder before writing', () => {
+    const dir = contentSandbox();
+    fs.mkdirSync(path.join(dir, '.articles-check/stale-post'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.articles-check/stale-post/article.md'), 'old');
+    prepare(dir, { SLUGS: 'alpha-post' });
+    expect(slugDirs(dir)).toEqual(['alpha-post']);
+  });
+
+  it('with no SLUGS, takes the feed posts this branch adds compared with origin/main', () => {
+    const dir = contentSandbox();
+    const diff = writeFixture(
+      dir,
+      'diff.txt',
+      'content/feed-posts/alpha-post.json\ncontent/feed-posts/README.md\ncontent/feed-posts/beta-post.json\n',
+    );
+    const result = prepare(dir, { FAKE_GIT_DIFF: diff });
+    expect({
+      stdout: result.stdout,
+      gitCalls: callsLog(dir).filter((l) => l.startsWith('git ')),
+    }).toEqual({
+      stdout: 'slugs=alpha-post,beta-post\n',
+      gitCalls: ['git diff --name-only --diff-filter=A origin/main...HEAD -- content/feed-posts/'],
+    });
+  });
+
+  it('with an empty SLUGS, falls back to the diff', () => {
+    const dir = contentSandbox();
+    const diff = writeFixture(dir, 'diff.txt', 'content/feed-posts/beta-post.json\n');
+    expect(prepare(dir, { SLUGS: '', FAKE_GIT_DIFF: diff }).stdout).toBe('slugs=beta-post\n');
+  });
+
+  it('prints slugs= (empty) when nothing is added and no SLUGS are given', () => {
+    const dir = contentSandbox();
+    const diff = writeFixture(dir, 'diff.txt', '');
+    const result = prepare(dir, { FAKE_GIT_DIFF: diff });
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 0, stdout: 'slugs=\n' });
+    expect(slugDirs(dir)).toEqual([]);
+  });
+
+  it('prints slugs= (empty) when every SLUGS entry is rejected', () => {
+    const dir = contentSandbox();
+    expect(prepare(dir, { SLUGS: '../x,Bad' }).stdout).toBe('slugs=\n');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// report.sh
+// ---------------------------------------------------------------------------
+
+const OK_USAGE = JSON.stringify([{ type: 'result', is_error: false, result: 'done' }]);
+const LIMIT_USAGE = JSON.stringify([
+  { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rate_limit_type: 'five_hour', resets_at: RESETS_AT_S } },
+]);
+const WARNING_USAGE = JSON.stringify([
+  {
+    type: 'rate_limit_event',
+    rate_limit_info: { status: 'allowed_warning', rate_limit_type: 'five_hour', utilization: 0.9, resets_at: RESETS_AT_S },
+  },
+]);
+const FINDING = {
+  where: 'Alpha summary',
+  note_says: 'Launched in 2020',
+  article_says: 'Launched in 2021',
+  problem: 'The year is wrong.',
+};
+const STRUCTURED_WITH_FINDING = JSON.stringify({
+  articles: [{ slug: 'alpha-post', notes_checked: 3, findings: [FINDING] }],
+});
+const STRUCTURED_CLEAR = JSON.stringify({
+  articles: [{ slug: 'alpha-post', notes_checked: 3, findings: [] }],
+});
+
+type ReportOpts = {
+  structured?: string;
+  exec?: string;
+  pr?: string;
+  slugs?: string;
+  model?: string;
+};
+
+function report(opts: ReportOpts): { result: Result; dir: string; summary: string; body: string; ghArgs: string[] } {
+  const dir = makeSandbox();
+  const execFile = writeFixture(dir, 'exec.json', opts.exec ?? '');
+  const runnerTemp = path.join(dir, 'runner');
+  fs.mkdirSync(runnerTemp);
+  const summaryFile = path.join(dir, 'summary.md');
+  fs.writeFileSync(summaryFile, '');
+  const result = runBash(repoPath('.github/articles-check/report.sh'), [], dir, {
+    STRUCTURED: opts.structured ?? '',
+    EXEC: execFile,
+    PR: opts.pr ?? '',
+    SLUGS: opts.slugs ?? 'alpha-post',
+    MODEL: opts.model ?? 'Claude Sonnet 5.5',
+    RUN_URL: 'https://example.test/run/1',
+    RUNNER_TEMP: runnerTemp,
+    GITHUB_STEP_SUMMARY: summaryFile,
+  });
+  const bodyFile = path.join(runnerTemp, 'articles-check-comment.md');
+  return {
+    result,
+    dir,
+    summary: fs.readFileSync(summaryFile, 'utf8'),
+    body: fs.existsSync(bodyFile) ? fs.readFileSync(bodyFile, 'utf8') : '',
+    ghArgs: callsLog(dir).filter((l) => l.startsWith('gh ')),
+  };
+}
+
+describe('report.sh', () => {
+  afterEach(() => {
+    for (const dir of madeDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('lists findings and exits 0 when the checker found problems', () => {
+    const r = report({ structured: STRUCTURED_WITH_FINDING, exec: OK_USAGE });
+    expect({ status: r.result.status, stderr: r.result.stderr }).toEqual({ status: 0, stderr: '' });
+    expect(r.body).toContain('**alpha-post**: checked 3 notes, 1 to look at:');
+    expect(r.body).toContain('- **Alpha summary**: the note says "Launched in 2020".');
+    expect(r.body).toContain('The article: "Launched in 2021".');
+    expect(r.body).toContain('The year is wrong.');
+    expect(r.body).toContain('Run: https://example.test/run/1');
+    expect(r.summary).toContain('to look at');
+  });
+
+  it('says everything matches and exits 0 when there are no findings', () => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE });
+    expect({ status: r.result.status, clear: r.body.includes('everything matches the article.') }).toEqual({
+      status: 0,
+      clear: true,
+    });
+    expect(r.body).not.toContain('to look at');
+  });
+
+  it('says the check was skipped and exits 1 on a usage limit, even when structured output is valid', () => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: LIMIT_USAGE });
+    expect({ status: r.result.status, skipped: r.body.includes('Checker skipped: Claude usage limit reached (5-hour session limit, resets Tue 08 Dec 08:00 SGT).') }).toEqual({
+      status: 1,
+      skipped: true,
+    });
+    expect(r.body).not.toContain('everything matches');
+    expect(r.body).toContain('Re-run failed jobs');
+  });
+
+  it('says the checker did not finish and exits 1 when there is no structured output', () => {
+    const r = report({ structured: '', exec: OK_USAGE });
+    expect({ status: r.result.status, unfinished: r.body.includes("The checker didn't finish") }).toEqual({
+      status: 1,
+      unfinished: true,
+    });
+  });
+
+  it.each([
+    ['not JSON', 'nope'],
+    ['JSON without an articles array', '{"articles":"none"}'],
+  ])('treats structured output that is %s as not finished', (_label, structured) => {
+    const r = report({ structured, exec: OK_USAGE });
+    expect({ status: r.result.status, unfinished: r.body.includes("didn't finish") }).toEqual({ status: 1, unfinished: true });
+  });
+
+  it('a usage limit wins over a missing structured output (skipped, not "didn\'t finish")', () => {
+    const r = report({ structured: '', exec: LIMIT_USAGE });
+    expect({ status: r.result.status, skipped: r.body.includes('Checker skipped:') }).toEqual({ status: 1, skipped: true });
+  });
+
+  it('appends the warning line (italic) and still exits 0 when usage is close to the limit', () => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: WARNING_USAGE });
+    expect({
+      status: r.result.status,
+      line: r.body.includes(`_Claude usage is close to the 5-hour session limit (90% used), resets ${RESETS_AT_SGT}._`),
+    }).toEqual({ status: 0, line: true });
+  });
+
+  it('posts with gh pr comment <n> --body-file when PR is set, also on a failed check', () => {
+    const ok = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE, pr: '42' });
+    const limited = report({ structured: '', exec: LIMIT_USAGE, pr: '42' });
+    expect({
+      okStatus: ok.result.status,
+      okGh: ok.ghArgs.map((a) => a.replace(/ --body-file .*$/, ' --body-file <file>')),
+      limitedStatus: limited.result.status,
+      limitedGh: limited.ghArgs.map((a) => a.replace(/ --body-file .*$/, ' --body-file <file>')),
+    }).toEqual({
+      okStatus: 0,
+      okGh: ['gh pr comment 42 --body-file <file>'],
+      limitedStatus: 1,
+      limitedGh: ['gh pr comment 42 --body-file <file>'],
+    });
+  });
+
+  it('does not call gh when PR is empty (summary page only)', () => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE, pr: '' });
+    expect({ status: r.result.status, ghArgs: r.ghArgs, summaryHasBody: r.summary.includes('everything matches') }).toEqual({
+      status: 0,
+      ghArgs: [],
+      summaryHasBody: true,
+    });
+  });
+
+  it.each(['42a', '12;rm', '-1', 'abc'])('a non-numeric PR (%s) exits 2 with no gh call and no comment', (pr) => {
+    const r = report({ structured: STRUCTURED_CLEAR, exec: OK_USAGE, pr });
+    expect({ status: r.result.status, ghArgs: r.ghArgs, body: r.body }).toEqual({ status: 2, ghArgs: [], body: '' });
+    expect(r.result.stderr).toContain('PR must be a number');
+  });
+});
