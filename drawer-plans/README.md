@@ -156,26 +156,17 @@ no images.
 
 ## Also open, outside these plans
 
-- **Teach agents that call the MCP server to handle broad questions (a prompt task).** On 2026-12-07 the eval ran
-  three goal-shaped questions ("How would you design production-ready agents?" and two like it) through search word
-  for word, and got the deployment and framework articles. Not Bouncer, LiteLLM, Agent Memory or the testing guide.
-  Those four never say "production"; their summaries talk about routing, gateways, memory and testing. Ask Titus is
-  fine (it picks from the library list in its prompt and read all four), and a good calling agent writes its own
-  topics, but nothing tells it to. The fix is wording only, no search changes, in `app/api/mcp/route.ts`:
-  - `SERVER_INSTRUCTIONS` (clients add it to the calling agent's system prompt): for a broad or goal-shaped
-    question, don't search the question as written. Either break it into the concrete concerns behind it, up to three
-    topics per call ("production-ready agents" becomes "guardrails and query routing", "agent memory",
-    "testing agents"), or call `browse_writing` first and pick from the map.
-  - The `search_writing` description and its `topics` field: the same rule in one line, with that example.
-  - To check: a smoke test, or `python/main.py`, that asks a broad question through a real client (Claude) and
-    confirms the four articles come back. Update the colophon's MCP section only if the tool wording it quotes changes.
-
 - **The library tree fills up in about a year.** Ask Titus's index of every article (`renderWritingTree`) has a cap,
   `TREE_MAX_CHARS` (32,000). On 2026-12-01 it was 21,128 for 65 articles, about 325 per article: room for about 33
   more. Once it's full, the daily articles sync opens an issue instead of a PR. Decide then: raise the cap, or shorten
   the summaries.
 
-- **The computer vision eval question** ("Have you worked on computer vision use cases?"): on the 26 Nov run the reply
-  cited the right article but didn't name Illumina or SMU. The checker was loosened the next day ("SMU", "MITB" or
-  "Singapore Management University" all count) but hasn't been rerun. To check:
-  `npm run eval:writing -- --only "computer vision"` (needs my OpenAI key).
+Closed on 2026-12-10:
+
+- **Broad questions to the MCP server** (PR #57). The server's instructions, the `search_writing` description and its
+  `topics` field now tell calling agents to split a broad question into concrete topics, or to browse first. Checked
+  against the live server: "query routing", "agent memory", "testing agents" and then "LLM gateways" find Bouncer,
+  Agent Memory, the testing guide and LiteLLM. Still to see after the deploy: whether Claude or Cursor follow the
+  advice on their own.
+- **The computer vision eval question.** Rerun with `--only "computer vision"`: every measure passed, including
+  naming Illumina or SMU.
