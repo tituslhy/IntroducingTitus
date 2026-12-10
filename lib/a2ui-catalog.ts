@@ -3,7 +3,7 @@ import { CommonSchemas } from "@a2ui/web_core/v1_0";
 
 // ---------------------------------------------------------------------------
 // My A2UI v1.0 component catalog: the pieces Google's basic catalog can't say
-// (drawer-plans/2. ask-titus-beyond-text.md). Shared by the server, which
+// (drawer-plans/[DONE] 2. ask-titus-beyond-text.md). Shared by the server, which
 // builds and checks cards against it, and the drawer, which draws it. Cards mix
 // it with the basic catalog in one surface (v1.0 allows mixing): structure from
 // basic (Card, Row, Column, Image, Text, Button, Divider, openUrl), these on top.
