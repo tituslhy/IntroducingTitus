@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Voice in for Ask Titus (drawer-plans/2. ask-titus-beyond-text.md, step 4):
+// Voice in for Ask Titus (drawer-plans/[DONE] 2. ask-titus-beyond-text.md, step 4):
 // the visitor speaks, /api/transcribe turns the clip into words, and the words
 // land in the input box to check before sending. Shared by the drawer and the
 // route, so both hold the same limits.

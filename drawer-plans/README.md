@@ -1,14 +1,16 @@
 # Drawer plans
 
 Plans for **Ask Titus**, the copilot drawer on every page, and for what grew out of it. Each plan is built one step at
-a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-08.
+a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-10.
 
 | Plan | What it's for | Status |
 |---|---|---|
-| [1. Ask Titus becomes a small agent](1.%20ask-titus-agent.md) | A tool loop, answers from my Medium articles, the "How Ask Titus works" page | ✅ Done |
-| [2. Ask Titus beyond text](2.%20ask-titus-beyond-text.md) | Cards in replies, the microphone, voice out (images not pursued) | ✅ Done |
-| [3. My writing, inside your agent](3.%20my-writing-in-your-agent.md) | My articles as a private MCP server for other people's agents, with smoke tests and a Python client | ✅ Done |
-| 4. Articles that update themselves | A daily GitHub Action drafts each new Medium post into a PR for me to review | ✅ Done |
+| [1. Ask Titus becomes a small agent](%5BDONE%5D%201.%20ask-titus-agent.md) | A tool loop, answers from my Medium articles, the "How Ask Titus works" page | ✅ Done |
+| [2. Ask Titus beyond text](%5BDONE%5D%202.%20ask-titus-beyond-text.md) | Cards in replies, the microphone, voice out (images not pursued) | ✅ Done |
+| [3. My writing, inside your agent](%5BDONE%5D%203.%20my-writing-in-your-agent.md) | My articles as a private MCP server for other people's agents, with smoke tests and a Python client | ✅ Done |
+| [4. Articles that update themselves](%5BDONE%5D%204.%20articles-that-update-themselves.md) | A daily GitHub Action drafts each new Medium post into a PR for me to review | ✅ Done |
+| [5. Ask Titus, inside your agent](5.%20ask-titus-inside-your-agent.md) | The whole copilot as a private A2A agent: other people's agents ask it questions or send a JD for a fit brief | ⚪ Idea, not started |
+| [6. Ghost Titus, a head-tracked hologram](6.%20ghost-titus-hologram.md) | A sci-fi Titus who seems to stand inside the screen: webcam head tracking moves the 3D view, and he speaks the drawer's replies | ⚪ Idea, parked |
 
 ---
 
@@ -108,6 +110,24 @@ The first idea from the 2026-11-30 list. A Sonnet session built it, and Opus rev
   Each article gets a LangSmith trace in `personal-website`.
 - **Practice run:** Actions → "Articles sync" → Run workflow, with `pretend_new` set to an existing slug. This opens a
   "[Practice]" PR. The first one was green on 2026-12-01.
+
+---
+
+## Plan 5: Ask Titus, inside your agent · ⚪ idea, not started
+
+Written down 2026-12-09, not for now. Plan 3 put my articles in other people's agents over MCP; this puts the whole
+copilot there over A2A, with two skills: `ask` (a question about my work) and `fit_brief` (a JD in, a fit brief out).
+Unlike the MCP server, every message spends my OpenAI tokens, so it's private by key from day one, with its own capped
+OpenAI project and limits per key. Six questions to settle before building are in the plan file.
+
+---
+
+## Plan 6: Ghost Titus, a head-tracked hologram · ⚪ idea, parked
+
+Written down 2026-12-10, not for now. A glowing Titus who looks like he's standing inside the visitor's screen: their
+webcam tracks their head, and the 3D view moves to match (the Johnny Lee Wii trick, not a real hologram). He speaks the
+drawer's replies in the Kokoro voice. It costs nothing per visit but touches the visitor's camera, so it's opt-in, and
+frames never leave the browser. Step 0 comes first: try True3D's Window Mode and see whether people say "wah".
 
 ---
 
