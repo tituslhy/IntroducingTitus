@@ -98,3 +98,10 @@ export const SITE_URL = 'https://introducing-titus.vercel.app'
 export const MCP_PATH = '/colophon/mcp'
 /** The private MCP server's endpoint. Public on MCP_PATH by Titus's decision (2026-12-09); every call still needs a key. */
 export const MCP_URL = `${SITE_URL}/api/mcp`
+
+/** The A2A agent's page: how to call Ask Titus from your own agent (third tab on the colophon). */
+export const A2A_PATH = '/colophon/a2a'
+/** The private A2A endpoint (JSON-RPC). Public on A2A_PATH; every call still needs a key. */
+export const A2A_URL = `${SITE_URL}/api/a2a`
+/** The agent card: public by design, it says how to call the agent and lets no one in. */
+export const A2A_CARD_URL = `${SITE_URL}/.well-known/agent-card.json`
