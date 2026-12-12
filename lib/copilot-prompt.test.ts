@@ -15,7 +15,7 @@ import {
   type Education,
   type Role,
 } from './profile'
-import { buildSystemPrompt, promptTokens, renderLibrary } from './copilot-prompt'
+import { buildSystemPrompt, promptTokens, renderLibrary, buildA2APrompt, A2A_CHANNEL_RULES, A2A_NO_SEARCH_RULES } from './copilot-prompt'
 import { CHAPTERS, DEPTH_LABELS, TOOL_CATEGORIES, TOOLS, formatMonth, toolTargetId, type Chapter, type Tool, type ToolCategory } from './about'
 import { articleByUrl, formatPublished, mediumPostId } from './citation-ledger'
 import { ARTICLES } from './articles'
@@ -882,6 +882,108 @@ describe("copilot-system-prompt.md: Searching My Writing, and show_on_page for a
 
   it("says a question only about my articles calls show_on_page after reading, so the ids can be passed", () => {
     expect(searching).toMatch(/except for a question only about my articles: there, call `show_on_page` after you've read, so you can pass the ids/);
+  });
+});
+
+describe('drawer-only markers (the drawer prompt never sees them)', () => {
+  // Same removal the drawer gets: marker-only lines go with their newline, mid-line markers go alone.
+  const reference = template
+    .replace(/^<!-- \/?drawer-only -->\n/gm, '')
+    .replace(/<!-- \/?drawer-only -->/g, '');
+
+  it('renders the drawer prompt exactly as the template with the markers taken out', () => {
+    expect(buildSystemPrompt(template)).toBe(buildSystemPrompt(reference));
+  });
+
+  it('keeps the drawer-only sections, tools and About-me clause in the drawer prompt', () => {
+    expect(rendered).toContain('## Showing Things on the Page');
+    expect(rendered).toContain('## Cards');
+    expect(rendered).toContain('show_on_page');
+    expect(rendered).toContain('show_card');
+    expect(rendered).toContain('and points at things on the page. Say too that you move the site for the visitor');
+  });
+
+  it('leaves no marker text in the drawer prompt', () => {
+    expect(rendered).not.toContain('drawer-only');
+  });
+});
+
+describe('buildA2APrompt (the prompt for another agent calling over A2A)', () => {
+  // Called inside each test, not at describe time, so a missing export fails only these tests.
+  const a2a = () => buildA2APrompt(template);
+
+  it('drops the drawer-only tools and sections', () => {
+    const out = a2a();
+    for (const gone of ['show_on_page', 'show_card', '## Cards', '## Showing Things on the Page', 'drawer-only']) {
+      expect(out).not.toContain(gone);
+    }
+  });
+
+  it('keeps the search, scope, writing and about sections', () => {
+    const out = a2a();
+    for (const kept of ['search_writing', 'read_writing', '## Scope', '## Searching My Writing', '## About Me, the Assistant']) {
+      expect(out).toContain(kept);
+    }
+  });
+
+  it('leaves no doubled separators where a drawer-only block was removed', () => {
+    expect(a2a()).not.toContain('---\n\n---');
+  });
+
+  it('collapses every run of blank lines to one blank line', () => {
+    expect(a2a()).not.toMatch(/\n{3,}/);
+  });
+
+  it('reads the About-me paragraph cleanly without the drawer-only clause', () => {
+    expect(a2a()).toContain('instead of guessing. The production note is at');
+  });
+});
+
+describe('buildA2APrompt on a synthetic template', () => {
+  it('removes the text between one pair of markers and keeps what is around it', () => {
+    const out = buildA2APrompt('A\n<!-- drawer-only -->\nB\n<!-- /drawer-only -->\nC');
+    expect(out).toContain('A');
+    expect(out).toContain('C');
+    expect(out).not.toContain('B');
+  });
+
+  it('removes every drawer-only block, not just the first', () => {
+    const out = buildA2APrompt(
+      'A\n<!-- drawer-only -->\nB\n<!-- /drawer-only -->\nM\n<!-- drawer-only -->\nN\n<!-- /drawer-only -->\nC'
+    );
+    expect(out).toContain('A');
+    expect(out).toContain('M');
+    expect(out).toContain('C');
+    expect(out).not.toContain('B');
+    expect(out).not.toContain('N');
+  });
+
+  it('throws on a drawer-only opener with no closing marker', () => {
+    expect(() => buildA2APrompt('A\n<!-- drawer-only -->\nB')).toThrow(/drawer-only/);
+  });
+
+  it('throws on a closing marker with no opener', () => {
+    expect(() => buildA2APrompt('A\n<!-- /drawer-only -->\nC')).toThrow(/drawer-only/);
+  });
+});
+
+describe('A2A channel rules', () => {
+  it('is a non-empty system message that names A2A', () => {
+    expect(typeof A2A_CHANNEL_RULES).toBe('string');
+    expect(A2A_CHANNEL_RULES.trim().length).toBeGreaterThan(0);
+    expect(A2A_CHANNEL_RULES).toContain('A2A');
+  });
+
+  it('does not mention show_on_page', () => {
+    expect(A2A_CHANNEL_RULES).not.toContain('show_on_page');
+  });
+});
+
+describe('A2A no-search rules', () => {
+  it('is exactly the agreed line', () => {
+    expect(A2A_NO_SEARCH_RULES).toBe(
+      "My writing can't be searched just now: answer from what's above, and if the question needs my articles, say you couldn't search them just now."
+    );
   });
 });
 
