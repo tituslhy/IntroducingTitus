@@ -9,7 +9,7 @@ import RecruiterModeButton from '@/components/colophon/RecruiterModeButton'
 import TryIt from '@/components/colophon/TryIt'
 import { ARTICLES } from '@/lib/articles'
 import { loadColophonTraces, stepsFor, titlesFor } from '@/lib/colophon-traces-load'
-import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH, MCP_PATH, numberToWords } from '@/lib/content'
+import { A2A_PATH, ARTICLE_COUNT_NUMBER, COLOPHON_PATH, MCP_PATH, numberToWords } from '@/lib/content'
 import { loadScorecard, type Scorecard } from '@/lib/eval-results'
 import { FIT_LEVEL_LABELS, NOT_ON_FILE_NOTE, type FitBrief } from '@/lib/fit-brief'
 import { PAGE_TARGETS, SITE_PAGES, SOCIAL } from '@/lib/profile'
@@ -545,6 +545,10 @@ export default function ColophonPage() {
               it needs a key.{' '}
               <Link href={MCP_PATH} className="text-amber underline underline-offset-2">
                 How to connect it →
+              </Link>{' '}
+              If your agent speaks A2A, it can ask mine directly.{' '}
+              <Link href={A2A_PATH} className="text-amber underline underline-offset-2">
+                Ask my agent over A2A →
               </Link>
             </p>
           </Section>
