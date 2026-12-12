@@ -129,6 +129,8 @@ type Call = {
   /** The content-type header; `null` sends none at all. */
   contentType?: string | null;
   headers?: Record<string, string>;
+  /** The caller's own signal, as a Request carries it; omitted when undefined. */
+  signal?: AbortSignal;
 };
 
 /** A Request with the given body. A string body would get a text/plain type of its own, so bodies are bytes. */
@@ -141,6 +143,7 @@ function request(body: BodyInit | ReadableStream<Uint8Array> | null, c: Call = {
   const init: RequestInit & { duplex?: "half" } = { method, headers };
   if (body !== null) init.body = body;
   if (body instanceof ReadableStream) init.duplex = "half";
+  if (c.signal) init.signal = c.signal;
   return new Request(URL_BASE, init);
 }
 
@@ -650,6 +653,45 @@ describe("execution", () => {
 
     await reader.cancel();
     await until(() => signal.aborted);
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("aborts the signal the executor is watching when the caller's request signal aborts during a blocking SendMessage", async () => {
+    const client = newClient();
+    mockScript = waitingScript;
+    const caller = new AbortController();
+    const pending = POST(
+      request(
+        bytesOf({ jsonrpc: "2.0", id: 14, method: "SendMessage", params: { message: textMessage(QUESTION) } }),
+        { key: client.key, version: "1.0", signal: caller.signal }
+      )
+    );
+
+    await until(() => mockCalls.length > 0);
+    const signal = mockCalls[0].context.state.get("a2a-abort") as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    caller.abort();
+    await until(() => signal.aborted);
+    expect(signal.aborted).toBe(true);
+    await pending;
+  });
+
+  it("does not throw for a request whose signal is already aborted, and the executor sees its signal aborted", async () => {
+    const client = newClient();
+    const caller = new AbortController();
+    caller.abort();
+
+    const response = await POST(
+      request(
+        bytesOf({ jsonrpc: "2.0", id: 15, method: "SendMessage", params: { message: textMessage(QUESTION) } }),
+        { key: client.key, version: "1.0", signal: caller.signal }
+      )
+    );
+
+    expect(response).toBeInstanceOf(Response);
+    expect(mockCalls).toHaveLength(1);
+    const signal = mockCalls[0].context.state.get("a2a-abort") as AbortSignal;
     expect(signal.aborted).toBe(true);
   });
 

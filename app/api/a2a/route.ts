@@ -137,6 +137,9 @@ export async function POST(request: Request): Promise<Response> {
 
   // Aborted when the caller leaves, so a dropped stream stops the model loop instead of finishing it unseen.
   const controller = new AbortController();
+  // A blocking SendMessage has no stream to cancel, so the request's own signal counts too.
+  if (request.signal.aborted) controller.abort();
+  else request.signal.addEventListener("abort", () => controller.abort(), { once: true });
   const context = new ServerCallContext({
     user: { isAuthenticated: true, userName: client },
     requestedVersion,

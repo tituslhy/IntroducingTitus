@@ -364,21 +364,39 @@ describe("createTextBatcher", () => {
     expect(flush).toHaveBeenCalledTimes(1);
   });
 
-  it("end() flushes the tail once and a later timer advance flushes nothing more", () => {
+  it("end() returns the buffered tail without flushing it, and a later timer advance flushes nothing", () => {
     const flush = jest.fn();
     const batcher = createTextBatcher(flush);
     batcher.push("tail");
-    batcher.end();
-    expect(flush).toHaveBeenCalledTimes(1);
-    expect(flush).toHaveBeenCalledWith("tail");
+    expect(batcher.end()).toBe("tail");
+    expect(flush).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1000);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it("end() clears the pending 250 ms timer, so the held-back text is never flushed by it", () => {
+    const flush = jest.fn();
+    const batcher = createTextBatcher(flush);
+    batcher.push("hi");
+    expect(batcher.end()).toBe("hi");
+    jest.advanceTimersByTime(250);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it("end() returns only what is still buffered after earlier size flushes", () => {
+    const flush = jest.fn();
+    const batcher = createTextBatcher(flush);
+    batcher.push("a".repeat(200));
+    batcher.push("bc");
+    expect(flush.mock.calls).toEqual([["a".repeat(200)]]);
+    expect(batcher.end()).toBe("bc");
     expect(flush).toHaveBeenCalledTimes(1);
   });
 
-  it("end() on an empty buffer calls flush zero times", () => {
+  it("end() on an empty buffer returns an empty string and flushes nothing", () => {
     const flush = jest.fn();
     const batcher = createTextBatcher(flush);
-    batcher.end();
+    expect(batcher.end()).toBe("");
     jest.advanceTimersByTime(1000);
     expect(flush).not.toHaveBeenCalled();
   });
@@ -392,15 +410,16 @@ describe("createTextBatcher", () => {
     expect(flush).not.toHaveBeenCalled();
   });
 
-  it("flushes nothing after end(), including for later pushes", () => {
+  it("ignores pushes after end(), and a second end() returns an empty string", () => {
     const flush = jest.fn();
     const batcher = createTextBatcher(flush);
     batcher.push("x");
-    batcher.end();
+    expect(batcher.end()).toBe("x");
     batcher.push("y");
     batcher.push("z".repeat(300));
+    expect(batcher.end()).toBe("");
     jest.advanceTimersByTime(1000);
-    expect(flush.mock.calls).toEqual([["x"]]);
+    expect(flush).not.toHaveBeenCalled();
   });
 
   it("honours custom chars and ms options", () => {

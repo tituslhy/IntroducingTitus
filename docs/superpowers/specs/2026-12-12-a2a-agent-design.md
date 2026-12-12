@@ -119,8 +119,8 @@ submitted state.
 - **Jev credit** (`TYPESAFE_API_KEY`, shared with Ask Titus on the site). One `ask` can make up to 3 `search_writing`
   calls of up to 3 topics (each two Jev stages) plus up to 3 `read_writing` calls and 10 section picks
   (`lib/search-config.ts`): about 50 Jev calls in the worst case, a handful normally. So, on top of the per-key
-  limits, **an A2A-wide budget of 300 Jev calls a day** (per instance, counted through the tools' search and pick
-  hooks). When it's spent, `ask` runs without the reading tools and its channel rules make it say it couldn't search
+  limits, **an A2A-wide budget of 300 searches and section picks a day** (per instance, counted through the tools'
+  search and pick hooks; one search is up to two Jev stages, so a worst-case `ask` spends about 20 units). When it's spent, `ask` runs without the reading tools and its channel rules make it say it couldn't search
   my writing just now. *(My call: protects the site's search without a second Jev key.)*
 - Bodies over 40 KB get 413 (a job description is at most 8,000 chars). The Vercel Firewall rule on `/api/` covers it too.
 

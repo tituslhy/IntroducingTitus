@@ -59,17 +59,24 @@ export function createJevBudget(max: number, windowMs: number) {
 
 export type JevBudget = ReturnType<typeof createJevBudget>;
 
-/** 300 Jev calls a day across all A2A keys (one `ask` can make up to about 50 in the worst case, a handful normally). */
+/** 300 searches and section picks a day across all A2A keys (one search is up to two Jev stages; one `ask` can spend about 20 units in the worst case: 9 searches and 10 picks, a handful normally). */
 export const A2A_JEV_BUDGET: JevBudget = createJevBudget(300, DAY_MS);
 
-/** `search_writing`'s search, one budget unit per call. Spent: finds nothing, and Jev is not called. */
-export function budgetedSearch(budget: JevBudget, inner: SearchFn = searchMyWriting): SearchFn {
-  return async (query, options) => (budget.take() ? inner(query, options) : []);
-}
-
-// A Jev client that always fails: pickSections then takes its own "Jev failed" path, which returns the
-// sections in article order within the character budget and never touches the network.
+// A Jev client that always fails, and never touches the network. The search then takes its own "Jev failed"
+// path (the tool says "search unavailable", which the prompt handles), and pickSections takes its own, which
+// returns the sections in article order within the character budget.
 const NO_JEV = { systemOne: () => Promise.reject(new Error("a2a jev budget spent")) };
+
+/**
+ * `search_writing`'s search, one budget unit per call. Spent: the search runs with a Jev that fails, so the tool
+ * reports "search unavailable". Returning nothing instead would read as "I haven't written about that", which is false.
+ */
+export function budgetedSearch(budget: JevBudget, inner: SearchFn = searchMyWriting): SearchFn {
+  return (query, options) =>
+    budget.take()
+      ? inner(query, options)
+      : inner(query, { ...options, client: NO_JEV as unknown as NonNullable<typeof options>["client"] });
+}
 
 /** The section picker, one budget unit per call. Spent: the article's own order instead of Jev's ranking. */
 export function budgetedPick(budget: JevBudget, inner: PickFn = pickSections): PickFn {

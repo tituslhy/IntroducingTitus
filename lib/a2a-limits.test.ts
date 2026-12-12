@@ -4,6 +4,7 @@
 
 import { SECTION_BUDGET_CHARS } from "@/lib/search-config";
 import type { FoundArticle, SearchOptions } from "@/lib/writing-search";
+import type { CopilotTool } from "@/lib/copilot-tools";
 import type { PickInput, PickedArticle, PickOptions } from "@/lib/section-pick";
 
 // The Jev client must never be built on the spent-budget path: the constructor
@@ -19,6 +20,7 @@ type Limits = typeof import("@/lib/a2a-limits");
 // gets a fresh copy of the module with the fake clock running.
 let limits: Limits;
 let sdk: { TypeSafeClient: jest.Mock };
+let copilot: typeof import("@/lib/copilot-tools");
 
 const START = new Date("2026-12-12T00:00:00Z").getTime();
 const SECOND = 1_000;
@@ -31,6 +33,7 @@ beforeEach(async () => {
   jest.resetModules();
   limits = await import("@/lib/a2a-limits");
   sdk = (await import("@typesafe-ai/sdk")) as unknown as { TypeSafeClient: jest.Mock };
+  copilot = await import("@/lib/copilot-tools");
   sdk.TypeSafeClient.mockClear();
 });
 
@@ -174,7 +177,9 @@ describe("A2A_JEV_BUDGET", () => {
 });
 
 // ---------------------------------------------------------------------------
-// budgetedSearch: each call spends a unit; spent means [] and no inner call
+// budgetedSearch: each call spends a unit. Spent means inner still runs, but
+// with a Jev client that always fails, so the search falls back to its own
+// "stage1_failed" path and never reaches the network.
 // ---------------------------------------------------------------------------
 
 const FOUND: FoundArticle = {
@@ -203,17 +208,64 @@ describe("budgetedSearch", () => {
     expect(budget.remaining()).toBe(0);
   });
 
-  it("with a spent budget returns [] and never calls inner", async () => {
+  it("with budget left, passes the ORIGINAL options object, with no client injected", async () => {
     const budget = limits.createJevBudget(1, DAY);
     const inner = jest.fn().mockResolvedValue([FOUND]);
     const search = limits.budgetedSearch(budget, inner);
+    const options: SearchOptions = { signal: undefined };
 
+    const result = await search("agent evals", options);
+
+    expect(inner.mock.calls[0][1]).toBe(options);
+    expect(inner.mock.calls[0][1]).not.toHaveProperty("client");
+    expect(result).toEqual([FOUND]);
+  });
+
+  it("with a spent budget calls inner with the options spread plus a client whose systemOne rejects, and spends nothing more", async () => {
+    const budget = limits.createJevBudget(1, DAY);
+    const inner = jest.fn().mockResolvedValue([]);
+    const search = limits.budgetedSearch(budget, inner);
     await search("first", {});
-    expect(inner).toHaveBeenCalledTimes(1);
+    expect(budget.remaining()).toBe(0);
+    inner.mockClear();
 
-    const result = await search("second", {});
-    expect(result).toEqual([]);
+    const onTrace = jest.fn();
+    await search("second", { signal: undefined, onTrace });
+
     expect(inner).toHaveBeenCalledTimes(1);
+    const [query, passed] = inner.mock.calls[0] as [string, SearchOptions];
+    expect(query).toBe("second");
+    expect(passed.onTrace).toBe(onTrace);
+    expect(passed.client).toBeDefined();
+    await expect(passed.client!.systemOne({} as never)).rejects.toThrow();
+    expect(budget.remaining()).toBe(0);
+    expect(sdk.TypeSafeClient).not.toHaveBeenCalled();
+
+    // A third spent call: still one inner call per search, still nothing spent.
+    await search("third", {});
+    expect(inner).toHaveBeenCalledTimes(2);
+    expect(budget.remaining()).toBe(0);
+  });
+});
+
+describe("budgetedSearch inside search_writing", () => {
+  it("with a spent budget and the real searchMyWriting: error 'search unavailable', no note, and no Jev client built", async () => {
+    const budget = limits.createJevBudget(1, DAY);
+    expect(budget.take()).toBe(true);
+    const search = limits.budgetedSearch(budget); // inner defaults to the real searchMyWriting
+    const tool = copilot.createCopilotTools({ search }).find((t) => t.definition.name === "search_writing") as
+      | CopilotTool
+      | undefined;
+    if (!tool) throw new Error("search_writing is not registered");
+
+    const result = await tool.run(
+      { topics: ["guardrails"], more: false },
+      { emit: jest.fn(), signal: new AbortController().signal }
+    );
+
+    expect(result).toEqual({ articles: [], error: "search unavailable" });
+    expect(result).not.toHaveProperty("note");
+    expect(sdk.TypeSafeClient).not.toHaveBeenCalled();
   });
 });
 

@@ -18,6 +18,14 @@ import { fitBriefToText, type FitBrief } from "@/lib/fit-brief";
 import { fitBriefWithUrls, type runFitBrief } from "@/lib/fit-run";
 import { ABORT_STATE_KEY, createA2AExecutor } from "@/lib/a2a-executor";
 
+// after() only works inside a request. The default here throws, as it does outside one, so the executor's
+// own fallback runs; the trace-upload tests replace it to capture the callback it is handed.
+const mockAfter = jest.fn();
+jest.mock("next/server", () => ({
+  ...jest.requireActual("next/server"),
+  after: (...args: unknown[]) => mockAfter(...args),
+}));
+
 // ---------------------------------------------------------------------------
 // The A2A executor: routes a message to ask or fit_brief, streams the answer
 // into the task's event bus, and keeps every failure generic. The model, the
@@ -230,6 +238,10 @@ let warnSpy: jest.SpyInstance;
 let errorSpy: jest.SpyInstance;
 
 beforeEach(() => {
+  mockAfter.mockClear();
+  mockAfter.mockImplementation(() => {
+    throw new Error("`after` was called outside a request scope");
+  });
   logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
   warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
   errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -374,6 +386,68 @@ async function runAsk(deps: Deps) {
   await executor.execute(requestContext, sink.bus);
   return sink;
 }
+
+/** Text pieces only, no source events: whatever is held back is the final chunk. */
+async function* textPieces(pieces: string[]): AsyncGenerator<CopilotChunk> {
+  for (const p of pieces) yield text(p);
+}
+
+/** Artifact events that carry no parts at all; the wire would drop their parts entirely. */
+function artifactsWithNoParts(events: Ev[]): number {
+  return events.filter((e) => e.kind === "artifactUpdate" && (e.data.artifact?.parts ?? []).length === 0).length;
+}
+
+describe("ask: the final answer chunk", () => {
+  it("with no sources, the last answer chunk is lastChunk with at least one part, and the chunks add up to the whole answer", async () => {
+    const sink = await runAsk(makeDeps({ stream: scripted(() => textPieces(PIECES)) }));
+
+    const chunks = answerChunks(sink.events);
+    const last = chunks[chunks.length - 1];
+    expect(last.lastChunk).toBe(true);
+    expect((last.artifact?.parts ?? []).length).toBeGreaterThanOrEqual(1);
+    for (const chunk of chunks.slice(0, -1)) expect(chunk.lastChunk).toBe(false);
+    expect(answerText(sink.events)).toBe(PIECES.join(""));
+    expect(terminal(sink.events)).toEqual([{ state: TaskState.TASK_STATE_COMPLETED, text: null }]);
+  });
+
+  it("with sources, the last chunk is one part holding the held-back tail and the Sources block, and the chunks add up to answer plus Sources", async () => {
+    const sink = await runAsk(makeDeps({ stream: scripted(happy()) }));
+
+    const chunks = answerChunks(sink.events);
+    const last = chunks[chunks.length - 1];
+    expect(last.lastChunk).toBe(true);
+    const lastParts = last.artifact?.parts ?? [];
+    expect(lastParts).toHaveLength(1);
+    // The tail under 200 characters is held back until end(), so it arrives in the final chunk, not alone.
+    expect(textOf(lastParts).length).toBeGreaterThan(SOURCES.length);
+    expect(textOf(lastParts).endsWith(SOURCES)).toBe(true);
+    expect(answerText(sink.events)).toBe(PIECES.join("") + SOURCES);
+  });
+
+  it("when the stream yields no text and no sources, sends exactly one answer event with one empty text part, then COMPLETED", async () => {
+    const sink = await runAsk(makeDeps({ stream: scripted(() => textPieces([])) }));
+
+    const chunks = answerChunks(sink.events);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].lastChunk).toBe(true);
+    expect(chunks[0].append).toBe(false);
+    const parts = chunks[0].artifact?.parts ?? [];
+    expect(parts).toHaveLength(1);
+    expect(parts[0].content?.$case).toBe("text");
+    expect(textOf(parts)).toBe("");
+    expect(shape(sink.events).slice(-2)).toEqual(["artifact:answer", "status:COMPLETED"]);
+    expect(terminal(sink.events)).toEqual([{ state: TaskState.TASK_STATE_COMPLETED, text: null }]);
+  });
+
+  it("never publishes an artifact event with zero parts, whatever the stream yields", async () => {
+    const streams = [scripted(happy()), scripted(() => textPieces(PIECES)), scripted(() => textPieces([]))];
+    for (const stream of streams) {
+      const sink = await runAsk(makeDeps({ stream }));
+      expect(artifactsWithNoParts(sink.events)).toBe(0);
+      expect(answerChunks(sink.events).length).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe("ask: what the model is given", () => {
   it("passes the A2A prompt, the date, channel rules and the question, with the search tools", async () => {
@@ -745,6 +819,55 @@ describe("tracing", () => {
 
     expect(terminal(sink.events)).toEqual([{ state: TaskState.TASK_STATE_COMPLETED, text: null }]);
     expect(everyPublished(sink.events)).not.toContain("langsmith down");
+  });
+});
+
+describe("tracing: the upload is bounded to 5 seconds", () => {
+  const observer: LoopObserver = { roundStart: () => NOOP_SPAN, toolStart: () => NOOP_SPAN };
+
+  /** The callback the executor handed to after(). It must be the only upload (no fallback ran). */
+  function uploadCallback(): () => Promise<unknown> {
+    expect(mockAfter).toHaveBeenCalledTimes(1);
+    return mockAfter.mock.calls[0][0] as () => Promise<unknown>;
+  }
+
+  beforeEach(() => {
+    // Inside a request scope after() accepts the callback and runs it later; the test runs it by hand.
+    mockAfter.mockImplementation(() => undefined);
+  });
+
+  it("is still pending at 4,999 ms and resolved at 5,000 ms when trace.finish never resolves", async () => {
+    jest.useFakeTimers();
+    const trace = {
+      observer: jest.fn(() => observer),
+      finish: jest.fn(() => new Promise<void>(() => {})),
+    };
+    const sink = await runAsk(makeDeps({ stream: scripted(happy()), startTrace: jest.fn(async () => trace) }));
+    expect(terminal(sink.events)).toEqual([{ state: TaskState.TASK_STATE_COMPLETED, text: null }]);
+
+    let settled = false;
+    const upload = uploadCallback()().then(() => {
+      settled = true;
+    });
+
+    await jest.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    await upload;
+    expect(trace.finish).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves without rejecting when trace.finish rejects", async () => {
+    const trace = {
+      observer: jest.fn(() => observer),
+      finish: jest.fn(() => Promise.reject(new Error("langsmith down"))),
+    };
+    const sink = await runAsk(makeDeps({ stream: scripted(happy()), startTrace: jest.fn(async () => trace) }));
+    expect(terminal(sink.events)).toEqual([{ state: TaskState.TASK_STATE_COMPLETED, text: null }]);
+
+    await expect(uploadCallback()()).resolves.toBeUndefined();
+    expect(trace.finish).toHaveBeenCalledTimes(1);
   });
 });
 

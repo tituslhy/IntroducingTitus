@@ -31,6 +31,8 @@ import { fitBriefWithUrls, runFitBrief } from "@/lib/fit-run";
 export const ABORT_STATE_KEY = "a2a-abort";
 
 const ATTEMPT_TIMEOUT_MS = 45_000;
+/** The trace upload happens after the reply has closed; this is how long it may hold the function open. */
+const TRACE_UPLOAD_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_CHARS = 6_000;
 const READING_TOOLS = new Set(["search_writing", "read_writing"]);
 
@@ -287,7 +289,7 @@ export function createA2AExecutor(overrides: Partial<ExecutorDeps> = {}): AgentE
         ...(searchable ? [] : [{ role: "system" as const, content: A2A_NO_SEARCH_RULES }]),
         { role: "user", content: question },
       ];
-      // Reading tools only, and none once A2A's day of Jev calls is spent. No show_on_page, no show_card.
+      // Reading tools only, and none once A2A's day of searches and section picks is spent. No show_on_page, no show_card.
       const tools = searchable
         ? createCopilotTools({ search: budgetedSearch(deps.budget), pick: budgetedPick(deps.budget) }).filter((t) =>
             READING_TOOLS.has(t.definition.name)
@@ -375,11 +377,16 @@ export function createA2AExecutor(overrides: Partial<ExecutorDeps> = {}): AgentE
           }
         }
 
-        batcher.end();
+        // The text still held back goes out with the sources, as the last chunk. An artifact must carry a part
+        // (an update with none serialises without any), so an empty answer with no sources sends one empty part.
+        const rest = batcher.end();
         const list = [...sources.values()];
-        const block = sourcesBlock(list);
         bus.publish(
-          artifactEvent(ids, { id: "answer", parts: block ? [{ text: block }] : [] }, { append: appended, lastChunk: true })
+          artifactEvent(
+            ids,
+            { id: "answer", parts: [{ text: rest + sourcesBlock(list) }] },
+            { append: appended, lastChunk: true }
+          )
         );
         finish("COMPLETED");
       } finally {
@@ -393,12 +400,20 @@ export function createA2AExecutor(overrides: Partial<ExecutorDeps> = {}): AgentE
             rounds: stats.rounds,
             toolCalls: stats.toolCalls,
           };
-          const upload = async () => {
-            try {
-              await finishing.finish(outputs, outcome === "completed" ? undefined : traceError ?? outcome);
-            } catch {
-              // tracing must never affect the reply
-            }
+          // Bounded, as /api/chat's is, so a slow LangSmith can't keep the function open.
+          const upload = (): Promise<void> => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const cap = new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, TRACE_UPLOAD_TIMEOUT_MS);
+            });
+            const run = (async () => {
+              try {
+                await finishing.finish(outputs, outcome === "completed" ? undefined : traceError ?? outcome);
+              } catch {
+                // tracing must never affect the reply
+              }
+            })();
+            return Promise.race([run, cap]).finally(() => clearTimeout(timer));
           };
           // After the stream has closed, when the platform allows; otherwise on our own.
           try {

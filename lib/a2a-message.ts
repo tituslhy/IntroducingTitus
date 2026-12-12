@@ -82,7 +82,7 @@ export function peekSkill(body: unknown): A2ASkill | null {
 export function createTextBatcher(
   flush: (text: string) => void,
   opts: { chars?: number; ms?: number } = {}
-): { push(text: string): void; end(): void } {
+): { push(text: string): void; end(): string } {
   const chars = opts.chars ?? 200;
   const ms = opts.ms ?? 250;
   let buffer = "";
@@ -108,10 +108,14 @@ export function createTextBatcher(
       if (buffer.length >= chars) drain();
       else timer ??= setTimeout(drain, ms);
     },
+    /** Stops the batcher and hands back what it still holds, unsent: the caller sends it with the last chunk. */
     end() {
-      if (ended) return;
+      if (ended) return "";
       ended = true;
-      drain();
+      clear();
+      const rest = buffer;
+      buffer = "";
+      return rest;
     },
   };
 }
