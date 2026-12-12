@@ -54,3 +54,47 @@ Never put a key in this file or commit one.
 Search needs Jev (`TYPESAFE_API_KEY`, in `.env.local` locally). Without it, `search_writing` raises "Search is unavailable right now; try browse_writing".
 
 For a plain curl check with no Python, use `scripts/mcp-smoke-local.sh` or `scripts/mcp-smoke-remote.sh`. More on the server: the "MCP Server" section of `CLAUDE.md`.
+
+# Calling my A2A agent from Python
+
+`a2a_client.py` is a small client for the site's A2A agent (`/api/a2a`), built on the official [`a2a-sdk`](https://github.com/a2aproject/a2a-python) (pinned to 1.4.1). It reads the agent card, asks "What did you build at Illumina?" and prints the answer as it streams in, then sends `sample-jd.txt` as a job description and prints the fit brief.
+
+The agent is private. Every call needs a key, sent as `Authorization: Bearer <key>`. The agent card is public.
+
+## Run it
+
+From the **repo root** (the script reads `.env.local` from the folder you run it in):
+
+```bash
+uv run --project python python/a2a_client.py
+```
+
+## Pick a site and its key
+
+Each setting comes from the first of these that exists:
+
+| Setting | 1. environment variable | 2. `.env.local` | 3. default |
+|---|---|---|---|
+| URL | `A2A_URL` | `A2A_URL=...` | `https://introducing-titus.vercel.app` |
+| key | `A2A_KEY` (the bare hex) | `A2A_KEY=...`, else the first key in `A2A_API_KEYS` | none (it stops with an error) |
+
+`A2A_URL` is the site, not the endpoint: the client reads the agent card at `<A2A_URL>/.well-known/agent-card.json` and calls the URL the card gives. The card names the endpoint after the address it was fetched from, so `A2A_URL=http://localhost:3000` talks to your dev server.
+
+`A2A_API_KEYS` is a list of `name=key` pairs, like `MCP_API_KEYS`. The client sends only the key, never the `name=` part. To point at production without editing any file:
+
+```bash
+read -rs A2A_KEY && export A2A_KEY    # paste the hex, press Enter; nothing is echoed
+uv run --project python python/a2a_client.py
+```
+
+Never put a key in this file or commit one.
+
+## What you should see
+
+- `Ask Titus - ['ask', 'fit_brief']`
+- a few `·` lines as the agent searches my writing, then the answer, printed as it arrives
+- the role and company from the sample job description, a one-line verdict, and one line per requirement (`strong`, `partial` or `not_on_file`) with links to the pages that back it
+
+Limits per key: `ask` 10 a minute and 20 a day; `fit_brief` 5 every 10 minutes and 30 a day. Past a limit the server answers with a JSON-RPC error (`-32029`, `rate_limited`) that says how many seconds to wait.
+
+For a plain curl check with no Python, use `scripts/a2a-smoke-local.sh` or `scripts/a2a-smoke-remote.sh`.
