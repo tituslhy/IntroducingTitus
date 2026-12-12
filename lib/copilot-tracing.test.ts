@@ -207,4 +207,67 @@ describe("ChatTrace", () => {
     // The failed upload is logged by LangSmith itself, not surfaced to the caller.
     expect(errorSpy).toHaveBeenCalled();
   });
+
+  it("names the root run from opts and merges caller metadata alongside the built-ins", async () => {
+    const { client, calls } = fakeClient();
+
+    await ChatTrace.start(client, input, { name: "a2a-ask", metadata: { channel: "a2a", client: "titus-python" } });
+
+    expect(created(calls, "copilot-chat")).toBeUndefined();
+    const root = created(calls, "a2a-ask")!;
+    expect(root.body).toMatchObject({ run_type: "chain", inputs: { messages: input } });
+    expect(root.body.extra).toMatchObject({
+      metadata: {
+        channel: "a2a",
+        client: "titus-python",
+        model: "gpt-6-luna",
+        messageCount: 1,
+        contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
+    });
+  });
+
+  it("keeps the copilot-chat name and no channel or client metadata when no opts are given", async () => {
+    const { client, calls } = fakeClient();
+
+    await ChatTrace.start(client, input);
+
+    const root = created(calls, "copilot-chat")!;
+    const metadata = (root.body.extra as { metadata: Record<string, unknown> }).metadata;
+    expect(metadata).not.toHaveProperty("channel");
+    expect(metadata).not.toHaveProperty("client");
+  });
+
+  it("lets the built-in model, messageCount and contentHash win over caller metadata", async () => {
+    const { client, calls } = fakeClient();
+
+    await ChatTrace.start(client, input, {
+      name: "a2a-ask",
+      metadata: { model: "x", messageCount: "99", contentHash: "not-a-hash" },
+    });
+
+    const root = created(calls, "a2a-ask")!;
+    const metadata = (root.body.extra as { metadata: Record<string, unknown> }).metadata;
+    expect(metadata).toMatchObject({
+      model: "gpt-6-luna",
+      messageCount: 1,
+      contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it("parents round and tool runs under a renamed root", async () => {
+    const { client, calls } = fakeClient();
+    const trace = (await ChatTrace.start(client, input, { name: "a2a-ask", metadata: { channel: "a2a" } }))!;
+
+    const obs = trace.observer();
+    const round = obs.roundStart(0, [], ["search_writing"]);
+    round.end({ text: "", function_calls: [], response_id: "resp_a2a" });
+    const tool = obs.toolStart({ call_id: "c1", name: "search_writing", arguments: "{}" });
+    tool.end({ result: { articles: [] } });
+    await trace.finish({ answer: "" });
+
+    const root = created(calls, "a2a-ask")!;
+    expect(created(calls, "gpt round 1")!.body.parent_run_id).toBe(root.id);
+    expect(created(calls, "search_writing")!.body.parent_run_id).toBe(root.id);
+  });
 });
