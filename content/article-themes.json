@@ -111,6 +111,9 @@
     "agent-to-agent-protocols-a-story-still-being-written-e7e1ffbf3e80": [
       "agent-patterns"
     ],
+    "building-full-stack-apps-with-mcp-c0311a7d48b0": [
+      "agent-applications"
+    ],
     "building-prompt-free-generative-ai-applications-with-dspy-cdda61dcc861": [
       "agent-frameworks"
     ],
@@ -294,6 +297,7 @@
     "a-very-simple-introduction-to-grpc-6a666a039c03": true,
     "agent-memory-the-underrated-superpower-of-agentic-apps-1c16fb47f435": true,
     "agent-to-agent-protocols-a-story-still-being-written-e7e1ffbf3e80": true,
+    "building-full-stack-apps-with-mcp-c0311a7d48b0": true,
     "building-prompt-free-generative-ai-applications-with-dspy-cdda61dcc861": true,
     "building-skilled-agents-835597b38be4": true,
     "building-your-first-multi-agent-system-with-n8n-0c959d7139a1": true,
