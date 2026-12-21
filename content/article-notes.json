@@ -507,6 +507,39 @@
       "These are exciting times": "Argues that A2A’s gaps are open problems, not grounds to dismiss it, and names Autogen, CrewAI, LangGraph, LlamaIndex, Agno, and Smolagents as frameworks addressing agent challenges. A2A aims to connect agents built with different frameworks."
     }
   },
+  "building-full-stack-apps-with-mcp-c0311a7d48b0": {
+    "summary": "Builds a Python stock-comparison dashboard with Prefab and FastMCPApp, using snapshot-returning tools for ticker state and interactive charts in MCP Apps hosts such as Claude. Explains generative UI and why unsupported hosts like Chainlit need custom rendering.",
+    "keywords": [
+      "mcp apps",
+      "fastmcp",
+      "prefab",
+      "generative ui",
+      "interactive dashboards",
+      "chainlit"
+    ],
+    "reviewed": true,
+    "sections": {
+      "(intro)": "A divider only.",
+      "MCP servers aren’t just for serving tools anymore": "Reviews MCP as a reusable interface connecting agents to tools, then distinguishes A2A, AG-UI and A2UI as protocols for agent communication and interactive interfaces. Argues MCP remains useful and continues to evolve; introduces the article series.",
+      "MCP servers can now serve full applications": "Explains that MCP tools can return interactive UIs rendered in chat, with controls that call the server directly.",
+      "Introducing Prefab": "Introduces Prefab, a Python frontend framework that renders through React, with a Streamlit-like model of nesting components in with blocks. Shows a reactive hello-name interface and the `prefab serve app.py --reload` command.",
+      "Serving the app over an MCP": "Shows how to serve a Prefab interface through FastMCP: define a tool with `app=True`, build a `PrefabApp` inside it, and return the app.",
+      "How did the MCP know to render this as a frontend?": "Explains that `app=True` marks a tool result as UI for compatible MCP clients to render inline. Notes this suits one-shot views but becomes awkward when the UI must interact with the server.",
+      "Why we need FastMCPApp": "Uses dashboard buttons to raise questions about exposing UI actions as model-callable tools and preserving wiring when servers are namespaced. Explains that FastMCPApp separates model-visible tools from UI-only tools and preserves button links when composing servers.",
+      "Let’s build a simple stock comparison application": "Defines a CompareSnapshot for rendered data, ticker-fetch failures and UI status, then describes add/remove tools that validate tickers, reload and save the ticker list, and return a fresh snapshot; the repository also includes ticker search. State is stored in `~/.stock_mcp/compare.json` because a plain in-memory list failed in Claude Desktop. Warns that last-write-wins storage is only suitable for one user and recommends user-keyed database storage for multi-user use. Full snapshots let the UI replace state rather than merge partial updates.",
+      "What goes into the snapshot": "Describes pandas snapshot generation: fetch daily closing prices for 180 days, record failed tickers, align dates shared by all tickers, then calculate normalized performance, return correlations and per-ticker statistics. Fewer than two usable tickers or shared dates produces insufficient data; the author says Claude helped choose statistics.",
+      "Catching edge cases": "Shows ticker validation with a regex allowing 1–10 uppercase letters or digits and an optional dot or hyphen suffix. Custom exception classes distinguish validation and fetch failures and carry safe user messages for error toasts.",
+      "The coup de grâce: the frontend": "Introduces the dashboard entry point, which seeds Prefab client state with a snapshot and search results. `@compare_app.ui()` marks the model-visible entry point; an on-mount UI-only `get_snapshot` call refreshes state so a reloaded chat widget does not show stale tickers.",
+      "Wiring a button to the server": "Shows an Add button calling `add_ticker` directly with the input value, updating snapshot state on success and showing exceptions as error toasts.",
+      "Rendering the state": "Shows a reactive ticker list built with `ForEach`; each ticker has a Remove button that calls `remove_ticker` and replaces state with the returned snapshot. The same approach displays failed-fetch badges and a message when status is not `ok`.",
+      "Charts and tables": "Explains that chart lines and table columns are fixed at component construction, so changing ticker data requires rebuilding components. A Slot holds replacement UI; a UI-only `render_results` tool builds charts and tables from the snapshot, and `RESULT.view` supplies the component for the Slot. Each update refreshes badges and rebuilds results without fetching prices twice.",
+      "Using Claude as the frontend": "Shows configuring the server in Claude Desktop with a local Python command and stdio transport, which limits access to that machine; remote access requires Streamable HTTP, for example through Prefect Cloud.",
+      "Claude can draw the entire app out too": "Explains that an MCP tool can populate a UI with information matched to the request, rather than merely opening a predefined app. Shows a `price_history` tool marked `app=True` that accepts a ticker and optional start and end dates and returns a Prefab app or tool result.",
+      "What if you don’t have an “app” in mind?": "Introduces FastMCP Generative UI for requests without a predefined interface. Adding `GenerativeUI()` to a FastMCP server lets the agent generate Prefab Python UI code at runtime, with the interface streaming as it is produced.",
+      "The catch: not every chat app can render it": "Explains that MCP Apps require host support; names Claude web and desktop, Microsoft Copilot and VS Code through GitHub Copilot, and notes unsupported hosts receive UI data rather than a rendered app. Describes a Chainlit/LangChain attempt: the result contains a `$prefab` marker, view tree and state in `structured_content`, so Python extracts it and sends a custom element while JavaScript recursively renders components. The hand-built renderer covers 15 types, including layouts, cards, text, loaders and bar charts, but lacks dashboard components such as line charts, tables, buttons and slots. Even if those were added, actions such as CallTool, SetState and ShowToast would need implementation; the current rendering is static.",
+      "What’s next": "Summarizes MCP Apps as a way to let compatible clients such as Claude or Copilot provide the user-facing experience. Notes FastMCP can also serve skills alongside tools so agents receive both instructions and the tools they require."
+    }
+  },
   "building-prompt-free-generative-ai-applications-with-dspy-cdda61dcc861": {
     "summary": "Explains how DSPy signatures, workflows, and ReAct agents build LLM and RAG applications with Ollama, LlamaIndex, and GPT-OSS, then uses MIPROv2 to raise Qwen 2.5–7B GSM8K accuracy from 12.66% to 39.24%, while noting cost and prompting limits.",
     "keywords": [
