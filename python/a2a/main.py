@@ -62,7 +62,8 @@ async def main():
         skills = sorted(skill.id for skill in card.skills)
         check("1. agent card names Ask Titus with skills ask and fit_brief",
               card.name == "Ask Titus" and skills == ["ask", "fit_brief"], f"{card.name!r}, {skills}")
-        check("   its endpoint is on this site", endpoint.startswith(URL), endpoint)
+        if not check("   its endpoint is on this site", endpoint.startswith(URL + "/"), endpoint):
+            sys.exit("\nStopped before sending your key: the card points to another site.")
 
         # 2-4. The door: no key, a wrong key, and a client too old to send the A2A-Version header.
         probe = {"jsonrpc": "2.0", "id": 1, "method": "GetTask", "params": {"id": "probe"}}
