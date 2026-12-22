@@ -1,0 +1,1 @@
+Senior GenAI Engineer, Acme Analytics. Own our production LLM platform end to end: retrieval-augmented generation, multi-agent workflows and evaluation. You will design the architecture, ship it on Kubernetes, and set up observability for model quality and cost. Python and SQL daily; Rust is a plus.

@@ -20,6 +20,11 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/chat': ['./prompts/**'],
     '/api/fit': ['./prompts/**'],
+    '/api/a2a': ['./prompts/**'],
+  },
+  // The agent card lives at the well-known path A2A clients look for; the route is an ordinary app route.
+  async rewrites() {
+    return [{ source: '/.well-known/agent-card.json', destination: '/api/a2a/card' }]
   },
 }
 

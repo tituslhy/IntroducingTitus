@@ -1,4 +1,4 @@
-import { COLOPHON_PATH, MCP_PATH, SITE_URL } from "@/lib/content";
+import { A2A_PATH, COLOPHON_PATH, MCP_PATH, SITE_URL } from "@/lib/content";
 import { SITE_PAGES } from "@/lib/profile";
 import sitemap from "./sitemap";
 
@@ -12,6 +12,11 @@ describe("sitemap", () => {
   it("includes the MCP page under the colophon", () => {
     expect(urls()).toContain(`${SITE_URL}/colophon/mcp`);
     expect(MCP_PATH).toBe("/colophon/mcp");
+  });
+
+  it("includes the A2A page under the colophon", () => {
+    expect(urls()).toContain(`${SITE_URL}/colophon/a2a`);
+    expect(A2A_PATH).toBe("/colophon/a2a");
   });
 
   it("lists the front page at the site root", () => {
@@ -35,13 +40,14 @@ describe("sitemap", () => {
     expect(urls()).toContain(`${SITE_URL}/education`);
   });
 
-  it("lists exactly the front page, the nav pages, the colophon and its MCP page, with no duplicates", () => {
+  it("lists exactly the front page, the nav pages, the colophon, its MCP page and its A2A page, with no duplicates", () => {
     const list = urls();
-    // The front page, the nav pages, the colophon, and the colophon's MCP page.
-    expect(list).toHaveLength(1 + SITE_PAGES.length + 2);
+    // The front page, the nav pages, the colophon, and the colophon's MCP and A2A pages.
+    expect(list).toHaveLength(1 + SITE_PAGES.length + 3);
     expect(new Set(list).size).toBe(list.length);
     expect(list).toContain(`${SITE_URL}${COLOPHON_PATH}`);
     expect(list).toContain(`${SITE_URL}${MCP_PATH}`);
+    expect(list).toContain(`${SITE_URL}${A2A_PATH}`);
   });
 
   it("gives every entry a last-modified date", () => {

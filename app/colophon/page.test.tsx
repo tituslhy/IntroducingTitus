@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { MCP_PATH, MCP_URL } from "@/lib/content";
+import { A2A_PATH, MCP_PATH, MCP_URL } from "@/lib/content";
 import { loadColophonTraces } from "@/lib/colophon-traces-load";
 import { loadScorecard, type Scorecard } from "@/lib/eval-results";
 import type { Recording } from "@/lib/colophon-trace";
@@ -830,6 +830,14 @@ describe("ColophonPage MCP section (#mcp)", () => {
     expect(link).toHaveAttribute("href", "/colophon/mcp");
     expect(link).toHaveClass("text-amber");
     expect(link).toHaveClass("underline");
+  });
+
+  it("links to the A2A page with the Ask my agent over A2A link, inside the mcp section", () => {
+    render(<ColophonPage />);
+
+    const link = within(mcpSection()).getByRole("link", { name: "Ask my agent over A2A →" });
+    expect(link).toHaveAttribute("href", A2A_PATH);
+    expect(link).toHaveAttribute("href", "/colophon/a2a");
   });
 
   it("has no copy buttons, no rows and no code: the URL, setup commands and client config live on the MCP page", () => {

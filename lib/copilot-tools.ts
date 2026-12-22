@@ -297,8 +297,8 @@ export function parseSearchWritingArgs(raw: string): SearchWritingArgs | null {
   }
 }
 
-type SearchFn = (query: string, options: SearchOptions) => Promise<FoundArticle[]>;
-type PickFn = (article: PickInput, focus: string, options?: PickOptions) => Promise<PickedArticle>;
+export type SearchFn = (query: string, options: SearchOptions) => Promise<FoundArticle[]>;
+export type PickFn = (article: PickInput, focus: string, options?: PickOptions) => Promise<PickedArticle>;
 
 export { mergeByTopic, type TopicArticle };
 

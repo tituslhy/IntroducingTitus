@@ -247,3 +247,43 @@ export function buildSystemPrompt(template: string): string {
   }
   return rendered
 }
+
+// ---------------------------------------------------------------------------
+// A2A variant (lib/a2a-executor.ts). The drawer's template is written for a
+// visitor looking at the site: it tells the model to move the page and to show
+// cards. An agent calling over A2A has no page, so those parts sit between
+// `<!-- drawer-only -->` and `<!-- /drawer-only -->` markers. buildSystemPrompt
+// strips every comment (and the whitespace after it), so the drawer's prompt is
+// unchanged; buildA2APrompt deletes the marked spans first.
+//
+// Marker placement: a marker on its own line goes directly before a content
+// line, never before a blank one, because the comment strip also eats the
+// whitespace that follows it. A marker may sit mid-line only where the text
+// before and after it needs no space between (", and …" / ". The …").
+// ---------------------------------------------------------------------------
+
+const DRAWER_ONLY = /<!-- drawer-only -->[\s\S]*?<!-- \/drawer-only -->\s*/g
+
+/** The system prompt for another agent: the template without its drawer-only spans. Throws on an unbalanced marker. */
+export function buildA2APrompt(template: string): string {
+  const spans = template.replace(DRAWER_ONLY, '')
+  if (/<!--\s*\/?drawer-only\s*-->/.test(spans)) {
+    throw new Error('copilot prompt: unbalanced drawer-only marker')
+  }
+  const trimmed = template.replace(DRAWER_ONLY, (_match, offset: number) =>
+    // A span that began its own line leaves a line break, so the text around it stays on separate lines.
+    offset === 0 || template[offset - 1] === '\n' ? '\n' : ''
+  )
+  return buildSystemPrompt(trimmed.replace(/\n{3,}/g, '\n\n'))
+}
+
+/**
+ * Added as a system message on every `ask` over A2A. The caller is another agent, so there is no page to move, no
+ * card to show and no drawer: this says what replaces them.
+ */
+export const A2A_CHANNEL_RULES =
+  `You are answering another agent over A2A, on behalf of whoever is using it, not a visitor reading my site. There is no page to move and no card to show; reply in plain markdown. Where you would point at a part of the site, give its full link instead (${SITE_URL}/experience, ${SITE_URL}/projects, ${SITE_URL}/writing and so on, from Links above). The Sources list under your reply is added for you: cite articles as [n] right after the claim, and don't list sources yourself. Same voice, same scope rules, same honesty as everywhere else: first person, only what's on file, and a salary or availability question gets the redirect to my email.`
+
+/** Added after A2A_CHANNEL_RULES when A2A's daily budget for reading my articles is spent and the reading tools are withheld. */
+export const A2A_NO_SEARCH_RULES =
+  "My writing can't be searched just now: answer from what's above, and if the question needs my articles, say you couldn't search them just now."

@@ -1,10 +1,7 @@
 import { NextRequest } from "next/server";
 import OpenAI from "openai";
-import { readFileSync } from "fs";
-import { join } from "path";
-import { buildSystemPrompt } from "@/lib/copilot-prompt";
-import { PAGE_TARGET_IDS } from "@/lib/profile";
-import { MAX_JD_CHARS, MIN_JD_CHARS, fitBriefSchema, sanitizeFitBrief } from "@/lib/fit-brief";
+import { MAX_JD_CHARS, MIN_JD_CHARS } from "@/lib/fit-brief";
+import { runFitBrief } from "@/lib/fit-run";
 import { checkOrigin, createRateLimiter, getClientIp, jsonError } from "@/lib/api-guards";
 
 // ---------------------------------------------------------------------------
@@ -14,32 +11,12 @@ import { checkOrigin, createRateLimiter, getClientIp, jsonError } from "@/lib/ap
 // and strict JSON lets the server validate every claim before it's shown.
 // ---------------------------------------------------------------------------
 
-const MODEL = "gpt-6-luna";
-
 const MAX_REQUEST_BODY_BYTES = 40_000;
 const OPENAI_TIMEOUT_MS = 45_000;
 
 // A brief costs several chat turns' worth of tokens, so it gets its own,
 // tighter budget: a handful per visitor per ten minutes.
 const checkRateLimit = createRateLimiter(10 * 60_000, 5);
-
-const PAGE_TARGET_SET = new Set<string>(PAGE_TARGET_IDS);
-const SCHEMA = fitBriefSchema(PAGE_TARGET_IDS);
-
-let fitPromptCache: string | null = null;
-
-function getFitPrompt(): string {
-  if (fitPromptCache && process.env.NODE_ENV === "production") return fitPromptCache;
-  const template = readFileSync(join(process.cwd(), "prompts", "copilot-fit-prompt.md"), "utf-8");
-  fitPromptCache = buildSystemPrompt(template);
-  return fitPromptCache;
-}
-
-/** Keeps a pasted closing tag from breaking out of the data block. */
-function wrapJobDescription(jd: string): string {
-  const safe = jd.replace(/<\/?job_description>/gi, "");
-  return `<job_description>\n${safe}\n</job_description>`;
-}
 
 function errorCode(error: unknown): string {
   if (error instanceof OpenAI.APIError) {
@@ -93,29 +70,7 @@ export async function POST(request: NextRequest) {
   const timer = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS);
 
   try {
-    const response = await openai.responses.create(
-      {
-        model: MODEL,
-        // Job descriptions can be confidential: don't retain them upstream.
-        store: false,
-        input: [
-          { role: "system", content: getFitPrompt() },
-          { role: "user", content: wrapJobDescription(jd) },
-        ],
-        text: {
-          format: { type: "json_schema", name: "fit_brief", strict: true, schema: SCHEMA },
-        },
-      },
-      { signal: controller.signal }
-    );
-
-    let raw: unknown = null;
-    try {
-      raw = JSON.parse(response.output_text);
-    } catch {
-      // fall through to the null check below
-    }
-    const brief = sanitizeFitBrief(raw, PAGE_TARGET_SET);
+    const brief = await runFitBrief(openai, jd, controller.signal);
     if (!brief) {
       console.error(JSON.stringify({ event: "fit_error", reason: "unusable_brief" }));
       return jsonError(502, { error: "ERR_UNKNOWN" });

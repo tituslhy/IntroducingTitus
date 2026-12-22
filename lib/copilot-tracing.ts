@@ -39,17 +39,24 @@ export class ChatTrace {
   private constructor(private readonly root: RunTree) {}
 
   /**
-   * Starts the request's root run. Returns null only if the run can't be
+   * Starts the request's root run, named "copilot-chat" unless `opts.name` says otherwise, with `opts.metadata`
+   * tags merged in. Returns null only if the run can't be
    * built; a failed upload is logged by LangSmith itself and just means a
    * missing trace, never a broken reply.
    */
-  static async start(client: Client, input: InputMessage[]): Promise<ChatTrace | null> {
+  static async start(
+    client: Client,
+    input: InputMessage[],
+    opts: { name?: string; metadata?: Record<string, string> } = {}
+  ): Promise<ChatTrace | null> {
     try {
       const root = new RunTree({
-        name: "copilot-chat",
+        name: opts.name ?? "copilot-chat",
         run_type: "chain",
         inputs: { messages: input },
         metadata: {
+          // Tags from the caller (e.g. the A2A channel and key name); the built-ins below always win.
+          ...opts.metadata,
           model: MODEL,
           messageCount: input.length,
           // Groups identical conversations across traces.
