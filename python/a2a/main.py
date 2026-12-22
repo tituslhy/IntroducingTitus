@@ -32,7 +32,8 @@ if not KEY:
     KEY = first.split("=", 1)[1]
 
 QUESTION = "What did you build at Illumina?"
-JD_FILE = os.path.join(os.path.dirname(__file__), "sample-jd.txt")
+with open(os.path.join(os.path.dirname(__file__), "sample-jd.txt"), encoding="utf-8") as f:
+    JOB_DESCRIPTION = f.read().strip()
 
 failures = 0
 
@@ -122,12 +123,10 @@ async def main():
 
         # 7. The skill `fit_brief`, not streamed: a job description as a data part, never as plain text
         #    (text goes to `ask`, which is traced; fit_brief never is). The reply is the finished task.
-        with open(JD_FILE) as f:
-            jd = f.read().strip()
         print("\n7. fit_brief, not streamed, with sample-jd.txt")
         fit = None
         try:
-            async for event in blocking.send_message(SendMessageRequest(message=new_data_message({"jobDescription": jd}, role=Role.ROLE_USER))):
+            async for event in blocking.send_message(SendMessageRequest(message=new_data_message({"jobDescription": JOB_DESCRIPTION}, role=Role.ROLE_USER))):
                 if event.HasField("task"):
                     fit = event.task
         except Exception as err:  # noqa: BLE001
