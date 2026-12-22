@@ -240,7 +240,8 @@ export function createA2AExecutor(overrides: Partial<ExecutorDeps> = {}): AgentE
       else fail(FAILED_GENERIC);
     } finally {
       callerLeft?.removeEventListener("abort", onCallerLeft);
-      running.delete(ids.taskId);
+      // Only our own entry: a later run under the same task id keeps its own, so CancelTask can still reach it.
+      if (running.get(ids.taskId) === run) running.delete(ids.taskId);
       console.log(
         JSON.stringify({
           event: "a2a_call",

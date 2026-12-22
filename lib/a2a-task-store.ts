@@ -15,7 +15,7 @@ import type { ServerCallContext, TaskStore } from "@a2a-js/sdk/server";
 // It lives in one function instance, so a later GetTask may land on another and miss. Accepted.
 // ---------------------------------------------------------------------------
 
-const TERMINAL = new Set<TaskState>([TaskState.TASK_STATE_COMPLETED, TaskState.TASK_STATE_FAILED, TaskState.TASK_STATE_CANCELED]);
+export const TERMINAL = new Set<TaskState>([TaskState.TASK_STATE_COMPLETED, TaskState.TASK_STATE_FAILED, TaskState.TASK_STATE_CANCELED]);
 
 type Options = { ttlMs?: number; maxTasks?: number; now?: () => number };
 type Held = { task: Task; finishedAt: number | null };

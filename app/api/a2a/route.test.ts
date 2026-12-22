@@ -791,6 +791,148 @@ describe("execution", () => {
   });
 });
 
+describe("a send naming a task that is still running", () => {
+  const UNSUPPORTED_OPERATION = -32004;
+  const STILL_RUNNING = "This task is still running. Send a new message without a taskId.";
+
+  /**
+   * The first call starts and then waits for the returned release(). Later calls complete at once, so the
+   * rate-limit test can make more asks while the first run is still open.
+   */
+  function gateFirstRun(): () => void {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockScript = (ctx, bus) => {
+      if (mockCalls.length > 1) return completeScript(ctx, bus);
+      bus.publish(taskEvent(ctx));
+      bus.publish(statusEvent(ctx, "TASK_STATE_WORKING"));
+      return gate.then(() => {
+        bus.publish(artifactEvent(ctx, ANSWER));
+        bus.publish(statusEvent(ctx, "TASK_STATE_COMPLETED"));
+        bus.finished();
+      });
+    };
+    return () => release();
+  }
+
+  /** Polls GetTask (not limited) until the key's task reaches the state, so the store has caught up. */
+  async function waitForState(key: string, taskId: string, state: string): Promise<void> {
+    for (let i = 0; i < 400; i++) {
+      const { msg } = await rpc("GetTask", { id: taskId }, { key });
+      if ((msg.result as { status?: { state?: string } } | undefined)?.status?.state === state) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`task never reached ${state}`);
+  }
+
+  const sendAgain = (key: string, taskId: string, method: "SendMessage" | "SendStreamingMessage" = "SendMessage") =>
+    rpc(method, { message: { ...textMessage(QUESTION), taskId } }, { key, version: "1.0" });
+
+  it("refuses a SendMessage with UNSUPPORTED_OPERATION, runs nothing, and uses no rate slot; the first run still completes", async () => {
+    const client = newClient();
+    const release = gateFirstRun();
+    const first = rpc("SendMessage", { message: textMessage(QUESTION) }, { key: client.key, version: "1.0" });
+    await until(() => mockCalls.length === 1);
+    const taskId = mockCalls[0].taskId;
+    await waitForState(client.key, taskId, "TASK_STATE_WORKING");
+
+    const { res, msg } = await sendAgain(client.key, taskId);
+    expect(res.status).toBe(200);
+    const error = errorOf(msg);
+    expect(error.code).toBe(UNSUPPORTED_OPERATION);
+    expect(error.message).toBe(STILL_RUNNING);
+    expect(mockCalls).toHaveLength(1);
+
+    // Twelve refusals, then nine more asks: the refusals used none of the ten a minute, so only the tenth
+    // overall (the first run is one of them) is limited.
+    for (let i = 0; i < 12; i++) {
+      const { msg: again } = await sendAgain(client.key, taskId);
+      expect(errorOf(again).code).toBe(UNSUPPORTED_OPERATION);
+    }
+    expect(mockCalls).toHaveLength(1);
+    for (let i = 0; i < 9; i++) {
+      const { msg: ok } = await ask(client.key, `${QUESTION} ${i}`);
+      expect(ok.result).toBeDefined();
+    }
+    expect(mockCalls).toHaveLength(10);
+    const { msg: limited } = await ask(client.key);
+    expect(errorOf(limited).code).toBe(RATE_LIMITED);
+
+    release();
+    const { msg: firstMsg } = await first;
+    expect(taskOf(firstMsg).status.state).toBe("TASK_STATE_COMPLETED");
+    expect(taskOf(firstMsg).artifacts?.[0].parts[0].text).toBe(ANSWER);
+    expect(mockCalls).toHaveLength(10);
+  });
+
+  it("refuses a SendStreamingMessage the same way, as a plain JSON-RPC error and not SSE, and the stream still completes", async () => {
+    const client = newClient();
+    const release = gateFirstRun();
+    const firstRes = await POST(
+      request(
+        bytesOf({ jsonrpc: "2.0", id: 31, method: "SendStreamingMessage", params: { message: textMessage(QUESTION) } }),
+        { key: client.key, version: "1.0" }
+      )
+    );
+    expect(firstRes.headers.get("content-type")).toBe("text/event-stream");
+    // The SSE events are consumed as the body is read, so drain it in the background; the store only catches up then.
+    const reader = firstRes.body!.getReader();
+    let streamed = "";
+    const draining = (async () => {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        streamed += new TextDecoder().decode(value);
+      }
+    })();
+    await until(() => mockCalls.length === 1);
+    const taskId = mockCalls[0].taskId;
+    await waitForState(client.key, taskId, "TASK_STATE_WORKING");
+
+    const { res, msg } = await sendAgain(client.key, taskId, "SendStreamingMessage");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).not.toBe("text/event-stream");
+    expect(errorOf(msg).code).toBe(UNSUPPORTED_OPERATION);
+    expect(errorOf(msg).message).toBe(STILL_RUNNING);
+    expect(mockCalls).toHaveLength(1);
+
+    release();
+    await draining;
+    const events = sseMessages(streamed);
+    const states = events
+      .map((event) => event.result?.statusUpdate as { status: { state: string } } | undefined)
+      .filter((update): update is { status: { state: string } } => update !== undefined)
+      .map((update) => update.status.state);
+    expect(states).toEqual(["TASK_STATE_WORKING", "TASK_STATE_COMPLETED"]);
+    expect(mockCalls).toHaveLength(1);
+  });
+
+  it("answers another key naming that task with the SDK's not-found, the same as for a task that never existed", async () => {
+    const owner = newClient();
+    const other = newClient();
+    const release = gateFirstRun();
+    const first = rpc("SendMessage", { message: textMessage(QUESTION) }, { key: owner.key, version: "1.0" });
+    await until(() => mockCalls.length === 1);
+    const taskId = mockCalls[0].taskId;
+    await waitForState(owner.key, taskId, "TASK_STATE_WORKING");
+
+    const { msg: theirs } = await sendAgain(other.key, taskId);
+    const { msg: unknown } = await sendAgain(other.key, "task-that-never-existed");
+    // The SDK echoes the id the caller sent, so the message differs by that id alone; code and reason match.
+    const error = errorOf(theirs);
+    expect(error.code).toBe(TASK_NOT_FOUND);
+    expect(error.message).toBe(`Task not found: ${taskId}`);
+    expect(error.data).toEqual(errorOf(unknown).data);
+    expect(errorOf(unknown).code).toBe(TASK_NOT_FOUND);
+    expect(mockCalls).toHaveLength(1);
+
+    release();
+    await first;
+  });
+});
+
 describe("GET and DELETE", () => {
   it.each([
     ["GET", GET],

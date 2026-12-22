@@ -940,3 +940,38 @@ describe("logging", () => {
     expect(a2aCallLines()).toEqual([expect.objectContaining({ skill: "ask", status: "canceled" })]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Two runs under one task id
+// ---------------------------------------------------------------------------
+
+describe("cancelTask with two runs under one task id", () => {
+  it("the first run finishing does not remove the second run's entry, so cancelTask still aborts the second", async () => {
+    const stream = scripted(hangUntilAborted);
+    const executor = createA2AExecutor(makeDeps({ stream }));
+    const firstSink = makeBus();
+    const secondSink = makeBus();
+    const first = request(ASK_PARTS);
+    const second = request(ASK_PARTS);
+
+    const runFirst = executor.execute(first.requestContext, firstSink.bus);
+    await until(() => stream.mock.calls.length === 1, "first stream started");
+    const runSecond = executor.execute(second.requestContext, secondSink.bus);
+    await until(() => stream.mock.calls.length === 2, "second stream started");
+
+    // The first run ends on its own (its caller leaves). The second is still running under the same id.
+    first.controller.abort();
+    await runFirst;
+    expect(terminal(firstSink.events)).toEqual([{ state: TaskState.TASK_STATE_CANCELED, text: null }]);
+    expect(stream.mock.calls[0][3].aborted).toBe(true);
+    expect(stream.mock.calls[1][3].aborted).toBe(false);
+    expect(secondSink.finishes()).toBe(0);
+
+    await executor.cancelTask(TASK_ID, secondSink.bus);
+    await until(() => stream.mock.calls[1][3].aborted, "cancelTask aborted the second run");
+    await runSecond;
+
+    expect(terminal(secondSink.events)).toEqual([{ state: TaskState.TASK_STATE_CANCELED, text: null }]);
+    expect(secondSink.finishes()).toBe(1);
+  });
+});

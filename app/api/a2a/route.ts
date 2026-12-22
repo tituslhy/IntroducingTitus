@@ -6,7 +6,7 @@ import { buildAgentCard } from "@/lib/a2a-card";
 import { ABORT_STATE_KEY, createA2AExecutor } from "@/lib/a2a-executor";
 import { checkA2ALimit } from "@/lib/a2a-limits";
 import { peekSkill } from "@/lib/a2a-message";
-import { ExpiringTaskStore } from "@/lib/a2a-task-store";
+import { ExpiringTaskStore, TERMINAL } from "@/lib/a2a-task-store";
 import { SITE_URL } from "@/lib/content";
 
 // ---------------------------------------------------------------------------
@@ -114,22 +114,42 @@ export async function POST(request: Request): Promise<Response> {
     return rpcError(id, JsonRpcTransportHandler.mapToJSONRPCError(err));
   }
 
+  // Aborted when the caller leaves, so a dropped stream stops the model loop instead of finishing it unseen.
+  const controller = new AbortController();
+  // A blocking SendMessage has no stream to cancel, so the request's own signal counts too.
+  if (request.signal.aborted) controller.abort();
+  else request.signal.addEventListener("abort", () => controller.abort(), { once: true });
+  const context = new ServerCallContext({
+    user: { isAuthenticated: true, userName: client },
+    requestedVersion,
+    state: new Map([[ABORT_STATE_KEY, controller.signal]]),
+  });
+
   if (isSend) {
     const skill = peekSkill(body);
     // Fails closed: a send we can't classify gets no free pass around the limits.
     if (skill === null) return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "Invalid message." });
-    if (method === "SendMessage") {
-      // Refused because the executor would outlive the response on Vercel. Decoded with the SDK's own codec, so
-      // this check can't disagree with it about how the flag is spelled. Before the limit: a refusal costs nothing.
-      let returnImmediately: boolean | undefined;
-      try {
-        returnImmediately = SendMessageRequest.fromJSON(params).configuration?.returnImmediately;
-      } catch {
-        return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "Invalid message." });
-      }
-      if (returnImmediately) {
-        return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "returnImmediately is not supported" });
-      }
+    // Decoded with the SDK's own codec, so the checks below can't disagree with it about how a field is spelled.
+    // Both come before the limit: a refusal costs nothing.
+    let send: SendMessageRequest;
+    try {
+      send = SendMessageRequest.fromJSON(params);
+    } catch {
+      return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "Invalid message." });
+    }
+    // Refused because the executor would outlive the response on Vercel.
+    if (method === "SendMessage" && send.configuration?.returnImmediately) {
+      return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "returnImmediately is not supported" });
+    }
+    // A second run on a running task would take over its entry, out of CancelTask's reach. Loaded as this caller,
+    // so another key's task is left to the SDK's not-found answer.
+    const taskId = send.message?.taskId;
+    const task = taskId ? await store.load(taskId, context) : undefined;
+    if (task && !(task.status && TERMINAL.has(task.status.state))) {
+      return rpcError(id, {
+        code: A2A_ERROR_CODE.UNSUPPORTED_OPERATION,
+        message: "This task is still running. Send a new message without a taskId.",
+      });
     }
     const limit = checkA2ALimit(client, skill);
     if (limit.limited) {
@@ -141,17 +161,6 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
   }
-
-  // Aborted when the caller leaves, so a dropped stream stops the model loop instead of finishing it unseen.
-  const controller = new AbortController();
-  // A blocking SendMessage has no stream to cancel, so the request's own signal counts too.
-  if (request.signal.aborted) controller.abort();
-  else request.signal.addEventListener("abort", () => controller.abort(), { once: true });
-  const context = new ServerCallContext({
-    user: { isAuthenticated: true, userName: client },
-    requestedVersion,
-    state: new Map([[ABORT_STATE_KEY, controller.signal]]),
-  });
 
   const result = await transport.handle(body as Record<string, unknown>, context);
   if (typeof (result as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] !== "function") {
