@@ -1,4 +1,4 @@
-import { A2A_VERSION_HEADER, SSE_HEADERS, formatSSEErrorEvent, formatSSEEvent } from "@a2a-js/sdk";
+import { A2A_VERSION_HEADER, SSE_HEADERS, SendMessageRequest, formatSSEErrorEvent, formatSSEEvent } from "@a2a-js/sdk";
 import { A2A_ERROR_CODE, ContentTypeNotSupportedError } from "@a2a-js/sdk/errors";
 import { DefaultRequestHandler, JsonRpcTransportHandler, ServerCallContext, validateVersion } from "@a2a-js/sdk/server";
 import { a2aRefusal, authenticateA2A } from "@/lib/a2a-auth";
@@ -106,12 +106,6 @@ export async function POST(request: Request): Promise<Response> {
     return rpcError(id, { code: A2A_ERROR_CODE.METHOD_NOT_FOUND, message: "Method not found" });
   }
   const isSend = method === "SendMessage" || method === "SendStreamingMessage";
-  const configuration = (params as { configuration?: { returnImmediately?: unknown } } | null | undefined)?.configuration;
-  if (method === "SendMessage" && configuration?.returnImmediately === true) {
-    // The executor would outlive the response on Vercel.
-    return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "returnImmediately is not supported" });
-  }
-
   // A request without the header counts as 0.3, which this agent doesn't speak.
   const requestedVersion = request.headers.get(A2A_VERSION_HEADER) ?? "0.3";
   try {
@@ -124,6 +118,19 @@ export async function POST(request: Request): Promise<Response> {
     const skill = peekSkill(body);
     // Fails closed: a send we can't classify gets no free pass around the limits.
     if (skill === null) return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "Invalid message." });
+    if (method === "SendMessage") {
+      // Refused because the executor would outlive the response on Vercel. Decoded with the SDK's own codec, so
+      // this check can't disagree with it about how the flag is spelled. Before the limit: a refusal costs nothing.
+      let returnImmediately: boolean | undefined;
+      try {
+        returnImmediately = SendMessageRequest.fromJSON(params).configuration?.returnImmediately;
+      } catch {
+        return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "Invalid message." });
+      }
+      if (returnImmediately) {
+        return rpcError(id, { code: A2A_ERROR_CODE.INVALID_PARAMS, message: "returnImmediately is not supported" });
+      }
+    }
     const limit = checkA2ALimit(client, skill);
     if (limit.limited) {
       console.log(JSON.stringify({ event: "a2a_call", skill, client, ms: 0, status: "limited", limited: true }));

@@ -448,6 +448,85 @@ describe("methods", () => {
     expect(error.message).toContain("returnImmediately is not supported");
     expect(mockCalls).toHaveLength(0);
   });
+
+  it.each([
+    ["return_immediately: true (snake case)", { return_immediately: true }],
+    ["returnImmediately: 1 (a number)", { returnImmediately: 1 }],
+    ["returnImmediately: \"true\" (a string)", { returnImmediately: "true" }],
+    ["returnImmediately: \"false\" (a string, still truthy)", { returnImmediately: "false" }],
+  ])("refuses SendMessage with configuration %s as invalid params, with no model call", async (_label, configuration) => {
+    const client = newClient();
+    const { res, msg } = await rpc("SendMessage", { message: textMessage(QUESTION), configuration }, { key: client.key });
+    expect(res.status).toBe(200);
+    const error = errorOf(msg);
+    expect(error.code).toBe(INVALID_PARAMS);
+    expect(error.message).toBe("returnImmediately is not supported");
+    expect(mockCalls).toHaveLength(0);
+  });
+
+  it.each<[string, Record<string, unknown> | undefined]>([
+    ["returnImmediately: false", { returnImmediately: false }],
+    ["returnImmediately: false beside return_immediately: true (camelCase wins)", { returnImmediately: false, return_immediately: true }],
+    ["an empty configuration", {}],
+    ["no configuration at all", undefined],
+  ])("still completes SendMessage with %s", async (_label, configuration) => {
+    const client = newClient();
+    const params: Record<string, unknown> = { message: textMessage(QUESTION) };
+    if (configuration !== undefined) params.configuration = configuration;
+    const { msg } = await rpc("SendMessage", params, { key: client.key, version: "1.0" });
+    expect(taskOf(msg).status.state).toBe("TASK_STATE_COMPLETED");
+    expect(mockCalls).toHaveLength(1);
+  });
+
+  it("does not count refused returnImmediately calls against the ask limit of 10 a minute", async () => {
+    const client = newClient();
+    for (let i = 0; i < 12; i++) {
+      const { msg } = await rpc(
+        "SendMessage",
+        { message: textMessage(QUESTION), configuration: { returnImmediately: true } },
+        { key: client.key }
+      );
+      expect(errorOf(msg).code).toBe(INVALID_PARAMS);
+    }
+    expect(mockCalls).toHaveLength(0);
+
+    // All ten asks still go through: the refusals used none of the budget.
+    for (let i = 0; i < 10; i++) {
+      const { msg } = await ask(client.key, `${QUESTION} ${i}`);
+      expect(msg.result).toBeDefined();
+    }
+    expect(mockCalls).toHaveLength(10);
+
+    // The eleventh is limited, so the limiter itself is still working.
+    const { msg } = await ask(client.key);
+    expect(errorOf(msg).code).toBe(RATE_LIMITED);
+    expect(mockCalls).toHaveLength(10);
+  });
+
+  it("still streams SendStreamingMessage with configuration { return_immediately: true }", async () => {
+    const client = newClient();
+    const res = await POST(
+      request(
+        bytesOf({
+          jsonrpc: "2.0",
+          id: 21,
+          method: "SendStreamingMessage",
+          params: { message: textMessage(QUESTION), configuration: { return_immediately: true } },
+        }),
+        { key: client.key, version: "1.0" }
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+
+    const events = sseMessages(await res.text());
+    const states = events
+      .map((event) => event.result?.statusUpdate as { status: { state: string } } | undefined)
+      .filter((update): update is { status: { state: string } } => update !== undefined)
+      .map((update) => update.status.state);
+    expect(states).toEqual(["TASK_STATE_WORKING", "TASK_STATE_COMPLETED"]);
+    expect(mockCalls).toHaveLength(1);
+  });
 });
 
 describe("protocol version", () => {
