@@ -109,7 +109,8 @@ submitted state.
   `{"error":"This A2A agent is private. Write to tituslhy@gmail.com for a key."}`,
   `WWW-Authenticate: Bearer realm="titus-agent"`. No OAuth.
 - **Its own OpenAI key and capped project:** env `A2A_OPENAI_API_KEY`, in its own OpenAI project with a USD 2 monthly
-  cap (the articles sync's pattern). **No fallback** to `OPENAI_API_KEY`: unset means the agent answers 503 after the
+  cap (the articles sync's pattern; turn on "Enforce a hard limit" under the project's Limits, or the budget only
+  alerts). **No fallback** to `OPENAI_API_KEY`: unset means the agent answers 503 after the
   key check. If my client loops, the cap stops it and Ask Titus on the site keeps working.
 - **Limits per key** (an agent on a server has one IP), in-app like the other routes: `ask` 10 a minute and 20 a day;
   `fit_brief` 5 per 10 minutes and 30 a day. Only `SendMessage`/`SendStreamingMessage` are limited; the route
@@ -240,6 +241,6 @@ personal data, noted in a comment.
 
 ## Before deploying (Titus)
 
-1. Create an OpenAI project "ask-titus-a2a" with a USD 2 monthly cap and a key; set `A2A_OPENAI_API_KEY`.
+1. Create an OpenAI project "ask-titus-a2a" with a USD 2 monthly cap ("Enforce a hard limit" on, under Limits, or it only alerts) and a key; set `A2A_OPENAI_API_KEY`.
 2. Make a key (`openssl rand -hex 32`); set `A2A_API_KEYS=titus-python=<key>`.
 3. Both in `.env.local` and in Vercel (Production and Preview).

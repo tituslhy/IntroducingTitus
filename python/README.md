@@ -78,7 +78,7 @@ In `.env.local` (then restart `npm run dev`):
 
 ```bash
 A2A_API_KEYS=titus-local=<64 hex>     # make the key with: openssl rand -hex 32
-A2A_OPENAI_API_KEY=sk-...             # its own OpenAI project, capped at USD 2 a month
+A2A_OPENAI_API_KEY=sk-...             # its own OpenAI project, capped at USD 2 a month (turn on "Enforce a hard limit" under Limits)
 TYPESAFE_API_KEY=...                  # already there for Ask Titus: the search of my writing
 ```
 
