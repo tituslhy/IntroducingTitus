@@ -168,11 +168,11 @@ describe("A2aPage limits and privacy", () => {
     expect(text).toContain("30 a day");
   });
 
-  it("says a finished task is kept in server memory for ten minutes, then dropped", () => {
+  it("says a finished task is kept in server memory for ten minutes, then cleared at the latest when a paused server wakes or shuts down", () => {
     render(<A2aPage />);
 
     expect(section("Limits and privacy").textContent ?? "").toContain(
-      "A finished task is kept in server memory for ten minutes so a client can fetch the result, then dropped.",
+      "A finished task is kept in server memory so a client can fetch the result for ten minutes. After that it can’t be fetched, and it is cleared, at the latest when a paused server wakes or shuts down.",
     );
   });
 

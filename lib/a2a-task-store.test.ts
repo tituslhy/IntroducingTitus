@@ -248,3 +248,83 @@ describe("ExpiringTaskStore", () => {
     });
   });
 });
+
+describe("ExpiringTaskStore: clearing on a timer", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** A store on a clock the test moves. advance() moves both the clock and the fake timers together. */
+  function timed(maxTasks?: number) {
+    const c = clock(0);
+    const store = new ExpiringTaskStore({ ttlMs: TTL, maxTasks, now: c.now });
+    const advance = (ms: number) => {
+      c.t.now += ms;
+      jest.advanceTimersByTime(ms);
+    };
+    return { store, advance };
+  }
+
+  /** The store's own map, read directly: load() expires entries by itself, which would hide a timer that did not run. */
+  const heldOf = (store: ExpiringTaskStore) => (store as unknown as { held: Map<string, { finishedAt: number | null }> }).held;
+
+  it.each([
+    ["COMPLETED", TaskState.TASK_STATE_COMPLETED],
+    ["FAILED", TaskState.TASK_STATE_FAILED],
+    ["CANCELED", TaskState.TASK_STATE_CANCELED],
+  ])("clears a %s task at ttlMs by the timer alone, with no further save or load", async (_label, state) => {
+    const { store, advance } = timed();
+    await store.save(makeTask("t1", state), ctxFor("alice"));
+
+    advance(TTL - 1);
+    expect(heldOf(store).size).toBe(1);
+
+    advance(1);
+    expect(heldOf(store).size).toBe(0);
+  });
+
+  it("does not extend a finished task's deadline when it is saved again in a terminal state", async () => {
+    const { store, advance } = timed();
+    await store.save(makeTask("t1", TaskState.TASK_STATE_COMPLETED), ctxFor("alice"));
+
+    advance(TTL - 100);
+    await store.save(makeTask("t1", TaskState.TASK_STATE_COMPLETED), ctxFor("alice"));
+
+    advance(99);
+    expect(heldOf(store).size).toBe(1);
+
+    advance(1);
+    expect(heldOf(store).size).toBe(0);
+  });
+
+  it("never clears an unfinished task by timer", async () => {
+    const { store, advance } = timed();
+    await store.save(makeTask("w", TaskState.TASK_STATE_WORKING), ctxFor("alice"));
+
+    advance(TTL * 5);
+    expect(heldOf(store).size).toBe(1);
+    expect(await store.load("w", ctxFor("alice"))).toBeDefined();
+  });
+
+  it("a timer left by an evicted entry does not delete a newer entry saved under the same key", async () => {
+    // maxTasks 1: saving t2 evicts t1, and saving t1 again evicts t2. The new t1 finishes later than the old one.
+    const { store, advance } = timed(1);
+    await store.save(makeTask("t1", TaskState.TASK_STATE_COMPLETED), ctxFor("alice"));
+    await store.save(makeTask("t2", TaskState.TASK_STATE_WORKING), ctxFor("alice"));
+    expect(heldOf(store).size).toBe(1);
+
+    advance(500);
+    await store.save(makeTask("t1", TaskState.TASK_STATE_COMPLETED), ctxFor("alice"));
+    expect(heldOf(store).size).toBe(1);
+
+    // The old t1 timer fires here (its entry was finished at 0); the newer entry was finished at 500.
+    advance(TTL - 500);
+    expect([...heldOf(store).values()].map((e) => e.finishedAt)).toEqual([500]);
+
+    advance(500);
+    expect(heldOf(store).size).toBe(0);
+  });
+});

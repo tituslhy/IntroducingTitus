@@ -13,6 +13,8 @@ import type { ServerCallContext, TaskStore } from "@a2a-js/sdk/server";
 //   - holds at most `maxTasks` (default 200), oldest out first;
 //   - keeps no message history for a fit_brief task (the history is the job description).
 // It lives in one function instance, so a later GetTask may land on another and miss. Accepted.
+// A timer clears a finished task when its ten minutes are up, but a paused Vercel instance runs no timers, so
+// clearing can wait until it wakes or is shut down.
 // ---------------------------------------------------------------------------
 
 export const TERMINAL = new Set<TaskState>([TaskState.TASK_STATE_COMPLETED, TaskState.TASK_STATE_FAILED, TaskState.TASK_STATE_CANCELED]);
@@ -46,6 +48,15 @@ export class ExpiringTaskStore implements TaskStore {
     }
   }
 
+  // Clears a finished task even if nothing is saved or loaded again. Only the entry it was started for.
+  private expireLater(key: string, finishedAt: number) {
+    const timer = setTimeout(() => {
+      if (this.held.get(key)?.finishedAt === finishedAt) this.held.delete(key);
+    }, this.ttlMs);
+    // Never keeps a process open.
+    (timer as unknown as { unref?: () => void }).unref?.();
+  }
+
   async save(task: Task, context: ServerCallContext): Promise<void> {
     this.expire();
     const key = keyOf(context, task.id);
@@ -56,6 +67,7 @@ export class ExpiringTaskStore implements TaskStore {
     // The clock starts when it first finished and is not extended by saving it again.
     const finishedAt = terminal ? (previous?.finishedAt ?? this.now()) : null;
     this.held.set(key, { task: copy, finishedAt });
+    if (finishedAt !== null && (previous?.finishedAt ?? null) === null) this.expireLater(key, finishedAt);
     while (this.held.size > this.maxTasks) {
       const oldest = this.held.keys().next().value;
       if (oldest === undefined) break;

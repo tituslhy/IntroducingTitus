@@ -180,8 +180,9 @@ export default function A2aPage() {
                   OpenAI writes the replies and keeps the ones to questions; questions are traced in full to help me improve
                   them. Job descriptions are never traced. I log which key called, with timing and counts, never what was
                   said or your address. I remember no conversation between messages. A finished task is kept in server
-                  memory for ten minutes so a client can fetch the result, then dropped. Fetching it later can miss if it
-                  lands on another server.
+                  memory so a client can fetch the result for ten minutes. After that it can’t be fetched, and it is
+                  cleared, at the latest when a paused server wakes or shuts down. Fetching it later can miss if it lands
+                  on another server.
                 </p>
               </div>
             </div>
