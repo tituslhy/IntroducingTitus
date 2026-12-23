@@ -3,6 +3,7 @@ import localFont from 'next/font/local'
 import './globals.css'
 import CopilotBubble from '@/components/CopilotBubble'
 import Navigation from '@/components/Navigation'
+import VisitCounter from '@/components/VisitCounter'
 import { EMAIL, PAGE_TARGETS, SITE_DESCRIPTION, SITE_PAGES, SITE_TITLE } from '@/lib/profile'
 import { COLOPHON_PATH, SITE_URL } from '@/lib/content'
 
@@ -98,6 +99,8 @@ export default function RootLayout({
           }))}
           email={EMAIL}
         />
+        {/* The host is a prop: importing lib/content in a client component would ship the article data. */}
+        <VisitCounter host={new URL(SITE_URL).hostname} />
       </body>
     </html>
   )

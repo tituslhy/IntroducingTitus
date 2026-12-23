@@ -26,6 +26,7 @@
     "@huggingface/transformers": "4.3.2",
     "@modelcontextprotocol/server": "2.4.0",
     "@typesafe-ai/sdk": "0.7.0",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/schedules": "0.0.3",
     "baseline-browser-mapping": "^2.11.34",
     "caniuse-lite": "^1.0.30001820",
