@@ -24,6 +24,16 @@ jest.mock('@/components/CopilotBubble', () => {
   }
 })
 
+// Capture the host the layout hands the visit counter; Analytics itself is not under test here.
+const mockVisitCounterProps: { current: { host?: string }[] } = { current: [] }
+jest.mock('@/components/VisitCounter', () => ({
+  __esModule: true,
+  default: (props: { host?: string }) => {
+    mockVisitCounterProps.current.push(props)
+    return null
+  },
+}))
+
 describe('RootLayout metadata', () => {
   it('should export correct page title', () => {
     expect(metadata.title).toBe(SITE_TITLE)
@@ -212,5 +222,19 @@ describe('RootLayout: the targets it hands the drawer', () => {
     targetFor('lede')
     expect(mockBubbleTargets.current.map((t) => t.id)).toEqual(PAGE_TARGETS.map((t) => t.id))
     for (const t of mockBubbleTargets.current) expect(Object.keys(t).sort()).not.toContain('about')
+  })
+})
+
+describe('RootLayout: the visit counter', () => {
+  it('hands the visit counter the production host', () => {
+    mockVisitCounterProps.current = []
+    render(
+      <RootLayout>
+        <div>Page</div>
+      </RootLayout>
+    )
+    const last = mockVisitCounterProps.current[mockVisitCounterProps.current.length - 1]
+    expect(last).toBeDefined()
+    expect(last.host).toBe('introducing-titus.vercel.app')
   })
 })

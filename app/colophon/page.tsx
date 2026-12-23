@@ -86,6 +86,7 @@ const WONT_DO = [
   'Chat or answer over MCP. That server hands your agent my articles and nothing else: it writes no answer, and the thinking is your agent’s. Its search does use Jev to rank them.',
   'Tell you what I’d use today instead of what an article says. It says when I wrote it and points you to the project’s current docs.',
   'Remember you between visits. The conversation lives in your browser tab and ends with it. Conversations are logged, privately, so I can see where it goes wrong and fix it; they’re never published.',
+  'Track you. Vercel counts visits to these pages without cookies: the page, the site you came from, your rough location, and your browser and device. Nothing you type is part of it.',
 ]
 
 /** Clearly labelled example: every claim in it is on the page above it. */

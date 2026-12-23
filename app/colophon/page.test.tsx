@@ -214,6 +214,17 @@ describe("ColophonPage content", () => {
     expect(items.some((text) => /rank me against/i.test(text))).toBe(true);
   });
 
+  it("won't-do list says the site counts visits without cookies, and what it collects", () => {
+    render(<ColophonPage />);
+
+    const section = screen.getByRole("heading", { level: 2, name: /what it won[’']t do/i }).closest("section")!;
+    const item = within(section).getByRole("listitem", {
+      name: (_, el) => el.textContent?.replace(/^—/, "") === "Track you. Vercel counts visits to these pages without cookies: the page, the site you came from, your rough location, and your browser and device. Nothing you type is part of it.",
+    });
+    expect(item).toHaveTextContent(/^—Track you\. Vercel counts visits/);
+    expect(within(item).getByText("Track you. Vercel counts visits to these pages without cookies: the page, the site you came from, your rough location, and your browser and device. Nothing you type is part of it.")).toBeInTheDocument();
+  });
+
   it("walkthrough describes reading sections", () => {
     render(<ColophonPage />);
 
