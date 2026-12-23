@@ -144,13 +144,11 @@ me, which needs a phone video filmed by a helper. Where I stopped and what's lef
 
 The rest of the 2026-11-30 list, not started. Each needs its own brainstorm first.
 
-1. **A field guide: "When I'd pick what."** LangGraph vs LlamaIndex vs CrewAI, LoRA vs RAFT vs GRPO: short verdicts,
-   each linked to the article where I earned it. Drafted from my writing, published only after I approve it.
-2. **Open-source Ask Titus as a starter kit.** The tool loop, evals, in-browser voice and A2UI cards as a template
+1. **Open-source Ask Titus as a starter kit.** The tool loop, evals, in-browser voice and A2UI cards as a template
    other engineers can fork, plus a Medium post on how it's built. Shipped "as is, no support".
-3. **A public quality bar on the colophon.** Lighthouse, accessibility and load-time scores from a scheduled job,
+2. **A public quality bar on the colophon.** Lighthouse, accessibility and load-time scores from a scheduled job,
    beside the eval scorecard. Never a number a script didn't produce.
-4. **Open-source credits that update themselves.** My merged PRs pulled from GitHub on a schedule, one line each on
+3. **Open-source credits that update themselves.** My merged PRs pulled from GitHub on a schedule, one line each on
    what it fixed.
 
 ---
@@ -172,6 +170,7 @@ Closed on 2026-12-23:
 
 - **Know who comes.** Visits are counted with Vercel Web Analytics: no cookies, production only, and `?count=off`
   keeps my own browsers out.
+- **The field guide, "When I'd pick what".** Dropped: frameworks move too fast, and a dated verdict would count against me.
 
 Closed on 2026-12-10:
 

@@ -249,6 +249,13 @@ Ask Titus as an agent another agent can call, over A2A 1.0 (JSON-RPC, SSE stream
 - **Never log** a token or key, an IP, question text, job description, answer text or task id. One line per call: `{ event: "a2a_call", skill, client, ms, status, rounds?, toolCalls?, outputChars?, limited? }`, `client` being the key's *name*. A refused call logs exactly `{"event":"a2a_auth_refused"}`. (The SDK itself logs random task and message ids, no content, on some errors: accepted.)
 - **Findable (by design, only here):** the agent card, and `/colophon/a2a` ("Ask Titus as an A2A agent", third tab of `ColophonTabs`, nav 06 stays underlined), reached from the colophon's `#mcp` section and the tab row. No masthead line, no tour clause, no `/llms.txt` mention. Smoke tests: `scripts/a2a-smoke-local.sh`, `scripts/a2a-smoke-remote.sh`; a Python client that checks every step in `python/a2a/main.py` (official `a2a-sdk` 1.4.1; the MCP one is `python/mcp/main.py`).
 
+### Visit counts (Vercel Web Analytics)
+`components/VisitCounter.tsx` (`@vercel/analytics`), mounted last in `app/layout.tsx`. Read the figures in Vercel → Analytics.
+- **Production host only:** previews and localhost are never counted. The host comes in as a prop: importing `lib/content` there would ship the article data to the browser.
+- **Query strings and hashes are stripped** before anything is sent.
+- **My own visits:** `?count=off` keeps that browser out of the figures (a localStorage mark), `?count=on` lets it back in.
+- **An ordinary visit stores nothing in the browser.** The drawer's "Nothing is stored in your browser." and the "Track you" line on the colophon depend on it: no `identify()` or `group()` (Vercel's script writes those to localStorage) and no custom events.
+
 ---
 
 ## Content Rules
