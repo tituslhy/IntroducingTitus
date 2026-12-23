@@ -1,7 +1,7 @@
 # Ask Titus as an A2A agent — design
 
 **Date:** 2026-12-12 · **Owner:** Titus · **Status:** approved 2026-12-12
-**Builds on:** drawer plan 5 (`drawer-plans/5. ask-titus-inside-your-agent.md`), the tool loop (`lib/copilot-loop.ts`),
+**Builds on:** drawer plan 5 (`drawer-plans/[DONE] 5. ask-titus-inside-your-agent.md`), the tool loop (`lib/copilot-loop.ts`),
 recruiter mode (`app/api/fit`), the private MCP server (`app/api/mcp`, spec `2026-11-30-mcp-writing-server-design.md`).
 
 ## Why

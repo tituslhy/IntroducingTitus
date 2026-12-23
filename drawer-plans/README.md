@@ -1,7 +1,7 @@
 # Drawer plans
 
 Plans for **Ask Titus**, the copilot drawer on every page, and for what grew out of it. Each plan is built one step at
-a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-10.
+a time ("implement drawer plan `<file>`"); this page says where each one stands. Last updated 2026-12-23.
 
 | Plan | What it's for | Status |
 |---|---|---|
@@ -9,8 +9,8 @@ a time ("implement drawer plan `<file>`"); this page says where each one stands.
 | [2. Ask Titus beyond text](%5BDONE%5D%202.%20ask-titus-beyond-text.md) | Cards in replies, the microphone, voice out (images not pursued) | ✅ Done |
 | [3. My writing, inside your agent](%5BDONE%5D%203.%20my-writing-in-your-agent.md) | My articles as a private MCP server for other people's agents, with smoke tests and a Python client | ✅ Done |
 | [4. Articles that update themselves](%5BDONE%5D%204.%20articles-that-update-themselves.md) | A daily GitHub Action drafts each new Medium post into a PR for me to review | ✅ Done |
-| [5. Ask Titus, inside your agent](5.%20ask-titus-inside-your-agent.md) | The whole copilot as a private A2A agent: other people's agents ask it questions or send a JD for a fit brief | ⚪ Idea, not started |
-| [6. Ghost Titus, a head-tracked hologram](6.%20ghost-titus-hologram.md) | A sci-fi Titus who seems to stand inside the screen: webcam head tracking moves the 3D view, and he speaks the drawer's replies | ⚪ Idea, parked |
+| [5. Ask Titus, inside your agent](%5BDONE%5D%205.%20ask-titus-inside-your-agent.md) | The whole copilot as a private A2A agent: other people's agents ask it questions or send a JD for a fit brief | ✅ Done |
+| [6. Ghost Titus, a head-tracked hologram](6.%20ghost-titus-hologram.md) | A sci-fi Titus who seems to stand inside the screen: webcam head tracking moves the 3D view, and he speaks the drawer's replies | ⚪ Parked after testing ([progress](progress/6.%20ghost-titus-hologram.md)) |
 
 ---
 
@@ -83,7 +83,7 @@ the spec and plan, a separate Sonnet session built it, and Opus reviewed it befo
 | Private by key | Every call needs a key from `MCP_API_KEYS`; no key, no access. Visitors use Ask Titus instead | ✅ Shipped (PR #32) |
 | Where it's mentioned | Only the colophon section "My writing, inside your agent" (write to me for a key) and the MCP box on its diagram | ✅ Shipped (PR #32) |
 | Smoke tests | `scripts/mcp-smoke-local.sh` and `scripts/mcp-smoke-remote.sh` | ✅ Shipped (PR #32) |
-| Python client | `python/main.py` (FastMCP): lists tools, searches, pages, reads an article | ✅ Shipped (PRs #33, #34) |
+| Python client | `python/mcp/main.py` (FastMCP): lists tools, searches, pages, reads an article | ✅ Shipped (PRs #33, #34) |
 
 Why private: it was designed public, but every search spends Jev credit shared with Ask Titus, and a script hammering
 it could break Ask Titus's search. The full story, the safety limits and what's logged are in the plan file.
@@ -113,21 +113,30 @@ The first idea from the 2026-11-30 list. A Sonnet session built it, and Opus rev
 
 ---
 
-## Plan 5: Ask Titus, inside your agent · ⚪ idea, not started
+## Plan 5: Ask Titus, inside your agent · ✅ done
 
-Written down 2026-12-09, not for now. Plan 3 put my articles in other people's agents over MCP; this puts the whole
+Written down 2026-12-09, live since 2026-12-22 (PR #59). Plan 3 put my articles in other people's agents over MCP; this puts the whole
 copilot there over A2A, with two skills: `ask` (a question about my work) and `fit_brief` (a JD in, a fit brief out).
-Unlike the MCP server, every message spends my OpenAI tokens, so it's private by key from day one, with its own capped
-OpenAI project and limits per key. Six questions to settle before building are in the plan file.
+Unlike the MCP server, every message spends my OpenAI tokens, so it's private by key from day one, with its own
+OpenAI project and limits per key. That project's USD 2 budget only stops spending when "Enforce a hard limit" is on in
+OpenAI; otherwise it just sends alerts.
+
+- **Where:** `/api/a2a`, a public agent card at `/.well-known/agent-card.json`, and `/colophon/a2a` on how to connect.
+- **Testing it:** `python/a2a/main.py` checks every step, locally or live; so do `scripts/a2a-smoke-local.sh` and
+  `scripts/a2a-smoke-remote.sh`.
+- **Spec:** `docs/superpowers/specs/2026-12-12-a2a-agent-design.md`.
 
 ---
 
-## Plan 6: Ghost Titus, a head-tracked hologram · ⚪ idea, parked
+## Plan 6: Ghost Titus, a head-tracked hologram · ⚪ parked after testing
 
 Written down 2026-12-10, not for now. A glowing Titus who looks like he's standing inside the visitor's screen: their
 webcam tracks their head, and the 3D view moves to match (the Johnny Lee Wii trick, not a real hologram). He speaks the
 drawer's replies in the Kokoro voice. It costs nothing per visit but touches the visitor's camera, so it's opt-in, and
 frames never leave the browser. Step 0 comes first: try True3D's Window Mode and see whether people say "wah".
+
+Tested 2026-12-10, then parked: the effect works, it belongs in Ask Titus's voice mode, and it should be a 3D scan of
+me, which needs a phone video filmed by a helper. Where I stopped and what's left: [progress](progress/6.%20ghost-titus-hologram.md).
 
 ---
 
