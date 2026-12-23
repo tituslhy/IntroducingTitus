@@ -75,3 +75,9 @@ handoffs/
 # ONNX Runtime wasm files for the voice engine, copied by scripts/copy-ort.mjs
 /public/voice/ort/
 **/__pycache__/
+
+# Serena (code search tool) leftovers, not used any more
+/.serena/
+
+# Throwaway hologram test pages (drawer plan 6), kept on my laptop only
+/design/spikes/

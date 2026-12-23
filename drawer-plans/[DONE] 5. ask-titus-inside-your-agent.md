@@ -1,10 +1,10 @@
 # Plan 5: Ask Titus, inside your agent (an A2A service)
 
-**Owner:** Titus · **Status:** built on branch `feat/a2a-agent`, not merged · **Date:** 2026-12-09
+**Owner:** Titus · **Status:** done (PR #59, merged 2026-12-22) · **Date:** 2026-12-09
 **Spec and plan:** `docs/superpowers/specs/2026-12-12-a2a-agent-design.md`, `docs/superpowers/plans/2026-12-12-a2a-agent.md`
 **Builds on:** plan 1 (the tool loop), plan 3 (the private MCP server and its keys)
-**To build it:** brainstorm the open questions below first, then a spec and a build plan, the way plan 3 was made
-(Opus writes the spec and plan, a Sonnet session builds, Opus reviews before I merge).
+**This page is the original idea,** kept as written. Where it differs from what was built, the spec wins (replies do
+stream, for one).
 
 ## The idea
 
@@ -84,7 +84,7 @@ LangSmith tracing follows whatever `/api/chat` does at the time.
 
 - Unit tests for the key check, the agent card and both skills (the unit-test-writer agent).
 - Smoke scripts like plan 3's: `scripts/a2a-smoke-local.sh` and `scripts/a2a-smoke-remote.sh`.
-- A real client: a small Python script beside `python/main.py`, using the official `a2a-sdk`, that reads the card,
+- A real client: a small Python script, `python/a2a/main.py`, using the official `a2a-sdk`, that reads the card,
   asks a question and requests a fit brief.
 - The scope rules hold over A2A: an off-topic or salary question gets the same polite redirect as in the drawer
   (add one or two to the eval).
