@@ -144,15 +144,13 @@ me, which needs a phone video filmed by a helper. Where I stopped and what's lef
 
 The rest of the 2026-11-30 list, not started. Each needs its own brainstorm first.
 
-1. **Know who comes.** Vercel Web Analytics (no cookies, so the privacy line stays true): did that LinkedIn post send
-   anyone?
-2. **A field guide: "When I'd pick what."** LangGraph vs LlamaIndex vs CrewAI, LoRA vs RAFT vs GRPO: short verdicts,
+1. **A field guide: "When I'd pick what."** LangGraph vs LlamaIndex vs CrewAI, LoRA vs RAFT vs GRPO: short verdicts,
    each linked to the article where I earned it. Drafted from my writing, published only after I approve it.
-3. **Open-source Ask Titus as a starter kit.** The tool loop, evals, in-browser voice and A2UI cards as a template
+2. **Open-source Ask Titus as a starter kit.** The tool loop, evals, in-browser voice and A2UI cards as a template
    other engineers can fork, plus a Medium post on how it's built. Shipped "as is, no support".
-4. **A public quality bar on the colophon.** Lighthouse, accessibility and load-time scores from a scheduled job,
+3. **A public quality bar on the colophon.** Lighthouse, accessibility and load-time scores from a scheduled job,
    beside the eval scorecard. Never a number a script didn't produce.
-5. **Open-source credits that update themselves.** My merged PRs pulled from GitHub on a schedule, one line each on
+4. **Open-source credits that update themselves.** My merged PRs pulled from GitHub on a schedule, one line each on
    what it fixed.
 
 ---
@@ -169,6 +167,11 @@ no images.
   `TREE_MAX_CHARS` (32,000). On 2026-12-01 it was 21,128 for 65 articles, about 325 per article: room for about 33
   more. Once it's full, the daily articles sync opens an issue instead of a PR. Decide then: raise the cap, or shorten
   the summaries.
+
+Closed on 2026-12-23:
+
+- **Know who comes.** Visits are counted with Vercel Web Analytics: no cookies, production only, and `?count=off`
+  keeps my own browsers out.
 
 Closed on 2026-12-10:
 
