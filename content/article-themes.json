@@ -235,6 +235,9 @@
     "service-please-3-ways-to-serve-an-llm-ca5ead2547e6": [
       "agent-applications"
     ],
+    "serving-agent-skills-with-mcp-0df11bd5b43b": [
+      "agent-patterns"
+    ],
     "so-you-want-a-personal-ai-assistant-4c6226e88017": [
       "copilots"
     ],
@@ -336,6 +339,7 @@
     "practice-vs-theory-software-development-at-the-workplace-a73e676e58c8": true,
     "proof-of-stake-the-mining-free-blockchain-ddae684ffec5": true,
     "service-please-3-ways-to-serve-an-llm-ca5ead2547e6": true,
+    "serving-agent-skills-with-mcp-0df11bd5b43b": true,
     "so-you-want-a-personal-ai-assistant-4c6226e88017": true,
     "text-to-sql-just-got-easier-meet-vanna-ai-your-rag-powered-sql-sidekick-e781c3ffb2c5": true,
     "the-iot-liquid-pipeline-monitoring-system-2c6e66d75b9d": true,

@@ -1673,6 +1673,35 @@
       "Concluding thoughts": "Compares Ollama, Docker Model Runner, and vLLM: vLLM leads in speed, concurrency, memory efficiency, and throughput at scale, but requires complex flags and can have brittle template, parser, and model-compatibility issues. Ollama and Docker are easier to use; Ollama supports Hugging Face GGUF models, while Docker’s open-source tooling integration is weaker. None provides built-in throttling or usage tracking, so the author recommends a LiteLLM proxy."
     }
   },
+  "serving-agent-skills-with-mcp-0df11bd5b43b": {
+    "summary": "Builds a FastMCP service composing mounted and proxied MCP servers for tools and skills, then connects Deep Agents through a read-only LangChain backend mapping virtual filesystem paths to remote resources. On-demand reads and a cached index eliminate local skill copies.",
+    "keywords": [
+      "fastmcp",
+      "mcp skills",
+      "deep agents",
+      "langchain backend",
+      "virtual filesystem",
+      "mcp resources"
+    ],
+    "reviewed": true,
+    "sections": {
+      "(intro)": "Divider only.",
+      "Building a FastMCP server with skills and connecting it to a Deep Agent": "Reviews MCP’s tools, resources, and interactive applications, then introduces skills as a way to reduce version drift and missing-tool problems by keeping instructions and capabilities together. The article builds with FastMCP 4.2.10; code is in a GitHub repository.",
+      "What we’re building": "Plans an application with two skills and three tools: currency conversion using the Frankfurter API, and web research using Tavily search and URL crawling.",
+      "Serving a skill": "Shows two FastMCP approaches: define a Python Skill and pass it to SkillCatalogProvider, or serve file-based skill folders containing SKILL.md with SkillsDirectoryProvider. Builds a currency server with an exchange-rate tool, configurable host and port defaulting to 127.0.0.1:8001, and reload=True so skill-file changes are picked up without restarting; runs it with python -m servers.fx_server.",
+      "Composing servers": "Explains mounting another FastMCP server in-process and proxying a separate server over the network. The research server provides web-search and URL-crawl tools and is mounted; the currency server is proxied by the main agent-facing server. Setting skills=True on the proxy forwards skills as well as tools, making them discoverable even though their resources may otherwise be accessible.",
+      "A gotcha: namespaces rename your tools": "Mounting with namespaces prefixes tool names, such as web_search becoming research_web_search, so skill instructions must use the names the agent sees.",
+      "Let’s give it a spin": "Uses FastMCP Client with SkillsClientExtension to list skills.",
+      "How do we get the skills into an agent?": "Demonstrates downloading listed skills into a local directory, binding MCP tools with MCPAdapter, and creating a Deep Agent with FilesystemBackend and local skills. A currency query returns 1 SGD = 124.07 JPY, dated December 18, 2026. But local copies can go stale when server skills change, recreating the version-drift problem.",
+      "A crash course on LangChain backends": "Explains that Deep Agents’ filesystem tools operate through a backend abstraction, not necessarily the operating system. Covers StateBackend, FilesystemBackend, StoreBackend for database-backed storage such as long-term memory, LocalShellBackend for code execution, CompositeBackend for path-based routing, and custom BackendProtocol implementations.",
+      "Building an MCP skills backend": "Builds a custom MCPSkillsBackend implementing BackendProtocol, mapping virtual file paths to MCP skill-resource URIs so the agent can read remote files without local copies. A 60-second TTL caches the index, with time.monotonic() tracking refreshes. A LangSmith-traceable fetch helper reads text or binary resources; the index uses list_skills and advertised resource URIs, or reads dynamic skills to discover files. The mapping is cached, so catalogue changes may not appear until the index refreshes.",
+      "Reading files without downloading them": "Overrides adownload_files, which SkillsMiddleware calls at startup to read skill frontmatter, to fetch requested file contents from MCP rather than save them locally. The aread override handles the agent’s read_file requests, returning text with offset and limit slicing or binary file data; missing paths return errors.",
+      "Making the virtual filesystem behave like a filesystem": "Implements filesystem navigation and search methods: als lists direct children, aglob matches paths using the cached index without fetching contents, and agrep fetches candidate resources and searches text lines, with case-insensitive and max_count options. This lets agents navigate the remote skill files through familiar filesystem operations.",
+      "Keeping our skills read-only": "Overrides write, edit, delete, and upload operations to return read-only or permission errors, protecting the server’s shared skills as the source of truth. Resources are fetched on demand rather than stored locally; implementing familiar filesystem operations against MCP illustrates the backend abstraction.",
+      "Seeing our backend in action": "Replaces FilesystemBackend with MCPSkillsBackend in a Deep Agent and tests converting 250 SGD to JPY; LangSmith traces show it works. Also shows using the backend with LangChain create_agent through FilesystemMiddleware and SkillsMiddleware.",
+      "So, what have we built?": "Recaps serving tools, skills, and remote resources through a custom backend that exposes them as familiar filesystem operations, avoiding separate local skill copies and helping keep instructions aligned with available tools."
+    }
+  },
   "so-you-want-a-personal-ai-assistant-4c6226e88017": {
     "summary": "Explains how to install and use Nous Research’s Hermes Agent with Ollama, MCP tools, messaging, CLI, desktop, and Python interfaces, demonstrating persistent memory, self-written skills, and coding delegation while weighing local-model limits, setup friction, privacy, and polished subscription alternatives.",
     "keywords": [
