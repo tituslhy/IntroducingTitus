@@ -14,6 +14,7 @@
 import { TOOLS, toolTargetId } from './about'
 import {
   AGENT_SUITE_URL,
+  ARTICLE_COUNT_NUMBER,
   ARTICLE_COUNT_SHORT,
   COLOPHON_PATH,
   FICTIONAL_BASSOON_COVERAGE,
@@ -382,16 +383,16 @@ export type MarginNote = {
 }
 
 /**
- * A frame on a project's projector (Projects), after the title card (its figure, always first).
+ * A frame on a project's projector. The title card goes just after the opening artwork.
  * `image`: a still. `video`: a short silent loop (plays only while showing; its poster for reduced motion). `demo`: a YouTube demo, played on the page. `diagram`: one of the drawn diagrams in
  * components/projects (IlluminaDiagrams: a work project shows how it fits together, not screenshots;
- * BassoonArchitecture: fictional-bassoon's stack, following one chat message).
+ * BassoonArchitecture: one chat message, SiteArchitecture: this site and its maintenance).
  */
 export type ProjectFrame =
-  | { kind: 'image'; src: string; caption: string; ms?: number }
+  | { kind: 'image'; src: string; alt: string; caption: string; ms?: number }
   | { kind: 'video'; src: string; poster: string; caption: string; ms?: number }
   | { kind: 'demo'; youtubeId: string; caption: string }
-  | { kind: 'diagram'; diagram: 'illumina-ready' | 'illumina-answer' | 'bassoon-architecture'; label: string; caption: string; ms?: number }
+  | { kind: 'diagram'; diagram: 'illumina-ready' | 'illumina-answer' | 'bassoon-architecture' | 'site-architecture' | 'site-maintenance'; label: string; caption: string; ms?: number }
 
 export type Project = {
   slug: string
@@ -410,6 +411,7 @@ export type Project = {
   /** One short line for the front page's Projects door. */
   preview: string
   github?: string | null
+  guide?: { label: string; href: string }
   demo?: string | null
   accent: 'amber' | 'blue'
   marginNote?: MarginNote
@@ -417,13 +419,47 @@ export type Project = {
   ask: AskPrompt
   /** Copilot-only, first-person narrative. Not rendered on the page. */
   copilot?: string
-  /** What plays on the project's projector after its title card. */
+  /** The opening artwork, followed by diagrams or a demo. */
   frames: ProjectFrame[]
   /** Full width on Projects, under its write-up, for a projector of wide diagrams (Illumina). */
   wide?: boolean
 }
 
+export const SITE_REPO = 'https://github.com/tituslhy/IntroducingTitus'
+
 export const PROJECTS: Project[] = [
+  {
+    slug: 'introducing-titus',
+    title: 'Introducing Titus',
+    sub: 'A personal website that can show you around and answer your questions',
+    context: 'Personal · this site',
+    caption: 'ways in, one library',
+    lead: 'I wanted to give my website a tour guide. Ask Titus can take you through my work, pull up the project it’s talking about and point you to the article where I explained it.',
+    body: 'I gave other agents two ways in, too. With a key, they can ask my copilot a question over A2A or search my writing over MCP and write their own answer. Both use the same Jev search as the chat on this page.',
+    figure: { label: 'ways in', value: '3' },
+    secondary: { label: 'articles', value: String(ARTICLE_COUNT_NUMBER) },
+    tags: ['Next.js', 'OpenAI Responses API', 'Jev', 'A2UI', 'A2A', 'MCP', 'GitHub Actions'],
+    preview: 'this site and its AI tour guide',
+    github: SITE_REPO,
+    guide: { label: 'How Ask Titus works', href: COLOPHON_PATH },
+    accent: 'amber',
+    marginNote: {
+      constraint: 'Every time I change jobs or publish an article, the site and its guide need to agree.',
+      decision: 'The pages and the copilot read the same profile. GitHub Actions opens a pull request for new writing, with notes for search.',
+      outcome: 'I update a role once. When I merge an article, it appears in The Titus Times and becomes searchable by the copilot and other agents.',
+    },
+    ask: { label: 'this site', question: 'How did you build Introducing Titus, and what do you let AI maintain?' },
+    copilot: 'I built the site mostly with Claude, with some help from Codex and Cursor. The web chat can show evidence and comparison cards built on the server and validated against A2UI. A2A offers answers and fit briefs. MCP exposes article search, reading and browsing. Both services need a key. For new articles, GPT drafts the notes and Claude checks them against the text. A script validates proposed edits before tests run. I review the pull request. A separate issue agent can propose bug fixes in pull requests or help me scope a feature without writing code.',
+    frames: [
+      {
+        kind: 'image', src: '/projects/stills/introducing-titus.webp',
+        alt: 'A scientist in glasses meets a tiny robot tour guide above a laptop overlooking Marina Bay.',
+        caption: 'Meet my tour guide, Ask Titus', ms: 5000,
+      },
+      { kind: 'diagram', diagram: 'site-architecture', label: 'Architecture', caption: 'How Ask Titus and other agents use my writing', ms: 30000 },
+      { kind: 'diagram', diagram: 'site-maintenance', label: 'Issues', caption: 'How I maintain the site with an issue agent', ms: 10000 },
+    ],
+  },
   {
     slug: 'fictional-bassoon',
     title: 'fictional-bassoon',
@@ -453,7 +489,7 @@ export const PROJECTS: Project[] = [
       'What is honestly unfinished, as the README records it: LangGraph’s checkpoint tables cannot be distributed in Citus yet, so they fall back to the coordinator; Grafana’s log panel has no data yet; AG-UI reasoning events have not been seen in a live run; A2UI is a restricted candidate profile, not full conformance; and A2A task status lives in one process and does not survive a restart.',
     ].join('\n\n'),
     frames: [
-      // The one illustration on the site (see CLAUDE.md): the name, as a bear playing it. Made with Qwen.
+      // The name, as a bear playing it. Made with Qwen.
       {
         kind: 'video',
         src: '/projects/bassoon-bear.mp4',
@@ -492,6 +528,11 @@ export const PROJECTS: Project[] = [
       'Before any of that, each chunk is enriched: chunk dreaming, metadata engineering (questions the chunk can answer) and contextual retrieval (a concise summary at the top of the chunk).',
     wide: true,
     frames: [
+      {
+        kind: 'image', src: '/projects/stills/illumina-rag.webp',
+        alt: 'An illustrated scientist pulls a glowing equipment diagram from an archive of technical manuals.',
+        caption: 'Finding the right page in a library of troubleshooting guides', ms: 5000,
+      },
       { kind: 'diagram', diagram: 'illumina-ready', label: 'Getting ready', caption: 'Getting ready: documents into searchable collections', ms: 5500 },
       {
         kind: 'diagram',
@@ -523,7 +564,14 @@ export const PROJECTS: Project[] = [
       'The agents are LlamaIndex agents wrapped in Autogen’s LLamaIndexConversableAgent. The data analyst (statistics such as correlations and compound annual growth) is a ReAct agent, because data analysis is the broadest job and has the most tools. The technical analyst (stochastic RSI, Bollinger bands, Ichimoku cloud) and the fundamental analyst have one tool each, so they are simple function-calling agents. The researcher, the professor and the reporter are ReAct agents, because they juggle several tools and their reasoning helps them pick the right one. The researcher reads SEC filings through RAG (SEC API, LlamaIndex’s simple vector store, Cohere rerank, prompt compression with GPT-2) and searches the web with Tavily. The professor answers concept questions from Investopedia articles in Qdrant, with dense and BM42 hybrid search, and reviews the analysts’ recommendations. The reporter writes the report, then drafts and sends emails through Gmail.',
       'What I tried and dropped: LangGraph or CrewAI for the group chat, because I could not show the agents’ intermediate messages cleanly; DSPy prompt optimisation for the professor, shelved after breaking changes in LlamaIndex and DSPy; and a Neo4j property-graph index for the professor, because building the knowledge graph cost too much. The open problem I named in the repo: choosing the right tool inside an agent, and the right agent inside the group chat.',
     ].join('\n\n'),
-    frames: [{ kind: 'demo', youtubeId: 'uLtMD3J4U40', caption: 'The demo · press play to watch it here' }],
+    frames: [
+      {
+        kind: 'image', src: '/projects/stills/margin-call.webp',
+        alt: 'A scientist watches a team of small robots debate a stock chart around a conference table.',
+        caption: 'Six agents, one investment discussion', ms: 5000,
+      },
+      { kind: 'demo', youtubeId: 'uLtMD3J4U40', caption: 'The demo · press play to watch it here' },
+    ],
   },
 ]
 
@@ -596,7 +644,7 @@ export const CORRECTIONS: Correction[] = [
     text: 'An earlier edition of this site hid the navigation bar until readers had scrolled a long way back up. It now returns on any upward scroll.',
     by: 'this site’s issue agent',
     ref: '#14',
-    href: 'https://github.com/tituslhy/IntroducingTitus/pull/14',
+    href: `${SITE_REPO}/pull/14`,
   },
 ]
 

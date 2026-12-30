@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { reveal } from '@/lib/reveal'
-import Projector, { DEFAULT_MS, PROJECTOR_PAUSE, ProjectorMotion, type ProjectorFrame } from './Projector'
+import Projector, { DEFAULT_MS, PROJECTOR_PAUSE, ProjectorMotion, ProjectorStep, type ProjectorFrame } from './Projector'
 
 const frames: ProjectorFrame[] = [
   { node: <p>Slide one</p>, thumb: <span>T1</span>, caption: 'First caption', ms: 1000 },
@@ -62,8 +62,7 @@ const thumb = (n: number) => screen.getByRole('button', { name: `Frame ${n}: ${f
 const pauseButton = () => screen.queryByRole('button', { name: '❚❚ Pause' })
 const playButton = () => screen.queryByRole('button', { name: '▶ Play' })
 const isVisible = (i: number) => !group().querySelector(`[data-reveal="${i}"]`)!.hasAttribute('hidden')
-// The caption row is the only paragraph outside the frames (a frame's own text can be a paragraph too).
-const caption = () => Array.from(group().querySelectorAll('p')).find((p) => !p.closest('[data-reveal]')) as HTMLElement
+const caption = () => screen.getByText(/^\d{2}\/\d{2}$/).parentElement!
 /** jsdom has no PointerEvent, so the pointer type is set by hand for React's onPointerEnter/onPointerLeave. */
 const pointer = (type: 'pointerover' | 'pointerout', pointerType: 'mouse' | 'touch') => {
   const event = new Event(type, { bubbles: true })
@@ -207,6 +206,25 @@ describe('Projector: autoplay', () => {
     expect(bar()).toHaveStyle({ animationPlayState: 'running' })
   })
 
+  it('honours Play under the mouse after a frame pick, then holds again on the next hover', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    pointer('pointerover', 'mouse')
+    fireEvent.click(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+
+    fireEvent.click(playButton()!)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+    endBar()
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+
+    pointer('pointerout', 'mouse')
+    pointer('pointerover', 'mouse')
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    endBar()
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+  })
+
   it('does not hold still for a touch', () => {
     render(<Projector label="Test reel" frames={frames} />)
     onScreen(true)
@@ -232,6 +250,57 @@ describe('Projector: autoplay', () => {
     endBar()
     expect(caption()).toHaveTextContent('01/03 · First caption')
     expect(isVisible(0)).toBe(true)
+  })
+})
+
+describe('Projector: a diagram with steps', () => {
+  const steps = ['Website', 'A2A', 'MCP', 'Posts']
+  function Diagram() {
+    return <p>Showing {steps[useContext(ProjectorStep)]}</p>
+  }
+  const reel = [frames[0], { ...frames[1], node: <Diagram />, ms: 30000, steps }, frames[2]]
+  const expectSegment = (from: number, to: number) => {
+    expect(bar().style.getPropertyValue('--bar-from')).toBe(String(from))
+    expect(bar().style.getPropertyValue('--bar-to')).toBe(String(to))
+  }
+
+  it('fills consecutive quarters of one 30-second bar before advancing the filmstrip once', () => {
+    const onFrame = jest.fn()
+    render(<Projector label="Test reel" frames={reel} onFrame={onFrame} />)
+    onScreen(true)
+    endBar()
+    steps.forEach((name, i) => {
+      expect(thumb(2)).toHaveAttribute('aria-current', 'true')
+      expect(screen.getByRole('button', { name, pressed: true })).toBeVisible()
+      expect(screen.getByText(`Showing ${name}`)).toBeVisible()
+      expect(bar()).toHaveStyle({ animationDuration: '7500ms', animationPlayState: 'running' })
+      expectSegment(i / 4, (i + 1) / 4)
+      endBar()
+    })
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+    expectSegment(0, 1)
+    expect(bar()).toHaveStyle({ animationDuration: `${DEFAULT_MS}ms` })
+    expect(onFrame.mock.calls).toEqual([[0], [1], [2]])
+    expect(screen.queryByRole('button', { name: 'Posts' })).toBeNull()
+  })
+
+  it('pauses on a step pick, resumes from there, and resets on a new frame pick', () => {
+    render(<Projector label="Test reel" frames={reel} />)
+    onScreen(true)
+    endBar()
+    fireEvent.click(screen.getByRole('button', { name: 'MCP' }))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    expectSegment(0.5, 0.75)
+    endBar()
+    expect(screen.getByText('Showing MCP')).toBeVisible()
+    fireEvent.click(playButton()!)
+    endBar()
+    expect(screen.getByText('Showing Posts')).toBeVisible()
+    expectSegment(0.75, 1)
+    fireEvent.click(thumb(1))
+    fireEvent.click(thumb(2))
+    expect(screen.getByText('Showing Website')).toBeVisible()
+    expectSegment(0, 0.25)
   })
 })
 

@@ -57,23 +57,23 @@ describe("hasNumber", () => {
 });
 
 describe("projectResults", () => {
-  it("gives the real results in order: 54, 16, 6, then 90%+ (four at most)", () => {
-    expect(projectResults().map((r) => r.figure)).toEqual(["54", "16", "6", "90%+"]);
+  it("leads with Introducing Titus and fills all four slots with primary figures", () => {
+    expect(projectResults().map((r) => r.figure)).toEqual(["3", "54", "16", "6"]);
   });
 
   it("labels each figure with its label and the project title", () => {
     const labels = projectResults().map((r) => r.label);
     expect(labels).toEqual([
+      "ways in, Introducing Titus",
       "containers, fictional-bassoon",
       "components, Illumina Agentic RAG",
       "agents, TheMarginCall",
-      "test coverage, fictional-bassoon",
     ]);
   });
 
   it("keys each result to the tile it came from", () => {
     const keys = projectResults().map((r) => r.key);
-    expect(keys).toEqual(["fictional-bassoon figure", "illumina-rag figure", "margin-call figure", "fictional-bassoon secondary"]);
+    expect(keys).toEqual(["introducing-titus figure", "fictional-bassoon figure", "illumina-rag figure", "margin-call figure"]);
   });
 
   it("gives every result a unique key on the real data", () => {
