@@ -179,6 +179,8 @@ body {
   0%, 40% { box-shadow: 0 0 0 4px var(--amber); }
   100%    { box-shadow: 0 0 0 4px transparent; }
 }
+/* A title card fills its projector's screen, which would clip the ring off: the screen wears it instead. */
+.projector-screen:has(.glow-tile.result-flash) { animation: result-flash 2.4s ease; }
 /* Experience: the staff passes fanned out on the desk. Each pass sets --rot, --brand and its position inline. */
 .staff-pass {
   --lift: 0px;
@@ -233,7 +235,7 @@ body {
   to   { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glow-tile::before, .result-flash, .paper-turn, .tour-resume { animation: none; }
+  .glow-tile::before, .result-flash, .projector-screen:has(.glow-tile.result-flash), .paper-turn, .tour-resume { animation: none; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -273,6 +275,13 @@ body {
 @keyframes projector-bar {
   from { transform: scaleX(var(--bar-from, 0)); }
   to { transform: scaleX(var(--bar-to, 1)); }
+}
+.projector-steps { display: flex; gap: 8px; }
+/* Touch screens: each step is 44px tall, and 44px wide where the row has the room. The negative margin keeps
+   the row under the film as short as it was. */
+@media (pointer: coarse), (max-width: 640px) {
+  .projector-steps { position: relative; flex: 1; min-width: max-content; gap: 0; } /* relative: above the film's edge, which would take taps at the top */
+  .projector-steps > button { flex: 1 1 44px; min-width: max-content; height: 44px; margin: -8px 0; }
 }
 .earlier-info { animation: projector-in 0.35s ease both; }
 @media (max-width: 820px) {

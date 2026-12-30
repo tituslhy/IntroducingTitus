@@ -49,13 +49,22 @@ describe('Projects header', () => {
 })
 
 describe('results row', () => {
-  it('shows the four real results, labelled by figure and project', () => {
+  it('shows the five real results, labelled by figure and project', () => {
     render(<Projects />)
     for (const r of projectResults()) {
       expect(screen.getByText(r.label)).toBeInTheDocument()
     }
-    const buttons = screen.getAllByRole('button').filter((b) => b.textContent?.includes('containers, fictional-bassoon') || projectResults().some((r) => b.textContent?.includes(r.label)))
-    expect(buttons).toHaveLength(4)
+    const row = screen.getByRole('button', { name: /ways in, Introducing Titus/ }).closest('ul') as HTMLElement
+    expect(within(row).getAllByRole('button')).toHaveLength(5)
+  })
+
+  it('reveals the title card and rings only the corner note when the test coverage result is clicked', async () => {
+    const { container } = render(<Projects />)
+    fireEvent.click(screen.getByRole('button', { name: /test coverage, fictional-bassoon/ }))
+    const note = container.querySelector('[data-tech="fictional-bassoon secondary"]')
+    await waitFor(() => expect(note).toHaveClass('result-flash'))
+    expect(note).toBeVisible()
+    expect(container.querySelector('[data-tech="fictional-bassoon figure"]')).not.toHaveClass('result-flash')
   })
 
   it('reveals and rings the project’s title when its result is clicked over the opening video', async () => {

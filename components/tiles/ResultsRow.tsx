@@ -8,6 +8,10 @@ const FLASH_MS = 2400
 
 export type RowResult = { figure: string; label: string; key: string }
 
+const FOUR = 'min-[900px]:grid-cols-4'
+/** Five sit in one row on a computer; on a phone the last one takes a full row, so it isn't left beside a gap. */
+const FIVE = 'min-[900px]:grid-cols-5 max-[899px]:[&>li:last-child]:col-span-2'
+
 /**
  * The dark results row at the top of a page. Clicking one scrolls to the tile it came from
  * (every element whose data-tech matches its key) and rings it in amber.
@@ -39,7 +43,7 @@ export default function ResultsRow({ results }: { results: RowResult[] }) {
   }
 
   return (
-    <ul className="m-0 mb-6 grid list-none grid-cols-2 gap-3 p-0 min-[900px]:grid-cols-4">
+    <ul className={`m-0 mb-6 grid list-none grid-cols-2 gap-3 p-0 ${results.length === 5 ? FIVE : FOUR}`}>
       {results.map((r, i) => (
         <li key={r.key}>
           {/* The same slow amber glow as the dark highlight tiles, each tile at a different point of its drift */}

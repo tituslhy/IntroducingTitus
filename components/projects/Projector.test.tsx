@@ -514,3 +514,108 @@ describe('Projector: compact frames on a tall or fitted screen', () => {
     expect(group().querySelector('.projector-strip')).not.toHaveClass('projector-compact')
   })
 })
+
+describe('Projector: keyboard focus holds the reel', () => {
+  const focus = (el: HTMLElement) => act(() => el.focus())
+  const blur = (el: HTMLElement) => act(() => el.blur())
+  const steps = ['Website', 'A2A', 'MCP', 'Posts']
+  const stepReel = [frames[0], { ...frames[1], node: <p>Diagram</p>, ms: 30000, steps }, frames[2]]
+
+  it('pauses the bar when focus lands on a control inside a playing reel', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('does not advance, or unmount the focused step button, when the bar ends under focus', () => {
+    render(<Projector label="Test reel" frames={stepReel} />)
+    onScreen(true)
+    endBar()
+    expect(caption()).toHaveTextContent('02/03')
+    const mcp = screen.getByRole('button', { name: 'MCP' })
+    focus(mcp)
+    endBar()
+    expect(caption()).toHaveTextContent('02/03')
+    expect(thumb(2)).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: 'MCP' })).toBe(mcp)
+    expect(mcp).toHaveFocus()
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('keeps the hold when the mouse leaves but focus is still inside', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    pointer('pointerover', 'mouse')
+    pointer('pointerout', 'mouse')
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('keeps the hold when focus moves between controls inside the reel', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    focus(pauseButton()!)
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    focus(thumb(3))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('releases the hold when the focused control is blurred and nothing takes focus', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    blur(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+  })
+
+  it('releases the hold when focus moves to something outside the reel', () => {
+    render(
+      <>
+        <Projector label="Test reel" frames={frames} />
+        <button type="button">Outside</button>
+      </>,
+    )
+    onScreen(true)
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    focus(screen.getByRole('button', { name: 'Outside' }))
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+  })
+
+  it('runs the reel when Play is pressed with focus on Play, and holds again once focus moves to another control', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    const toggle = pauseButton()!
+    fireEvent.click(toggle)
+    expect(playButton()).toBe(toggle)
+    focus(toggle)
+    fireEvent.click(toggle)
+    expect(pauseButton()).toBe(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+
+    focus(thumb(3))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('does not hold again on a repeat focus event after a window blur, once Play has been pressed', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    const toggle = pauseButton()!
+    focus(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+
+    // A window blur: the button still has focus, so the document still points at it.
+    fireEvent.blur(toggle)
+    expect(toggle).toHaveFocus()
+    // Coming back to the window focuses the same button again.
+    fireEvent.focus(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+  })
+})

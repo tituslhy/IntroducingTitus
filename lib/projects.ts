@@ -8,16 +8,16 @@ import { techKey } from './tech-key'
 export const figureKey = (p: Project) => techKey(`${p.slug} figure`)
 export const secondaryKey = (p: Project) => techKey(`${p.slug} secondary`)
 
-/** A secondary figure is a result only if it carries a number ("90%+", "$9M"; not "II"). */
+/** A secondary figure gets a corner note only if it carries a number ("90%+", "$9M"; not "II"). */
 export const hasNumber = (value: string) => /\d/.test(value)
 
-/** The dark tiles at the top of Projects: every project's figure, then the secondary results, four at most. */
+/** The dark tiles at the top of Projects: every project's figure, then the secondary figures marked `inResults`. */
 export function projectResults(projects: Project[] = PROJECTS): { figure: string; label: string; key: string }[] {
   const figures = projects.map((p) => ({ figure: p.figure.value, label: `${p.figure.label}, ${p.title}`, key: figureKey(p) }))
   const secondaries = projects
-    .filter((p) => hasNumber(p.secondary.value))
+    .filter((p) => p.secondary.inResults)
     .map((p) => ({ figure: p.secondary.value, label: `${p.secondary.label}, ${p.title}`, key: secondaryKey(p) }))
-  return [...figures, ...secondaries].slice(0, 4)
+  return [...figures, ...secondaries]
 }
 
 /**

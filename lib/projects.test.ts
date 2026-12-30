@@ -2,7 +2,7 @@ import { OPEN_SOURCE, PROJECTS, type Project } from "./profile";
 import { creditRef, figureKey, hasNumber, projectResults, secondaryKey } from "./projects";
 
 /** A minimal project for fixtures; only the fields projects.ts reads matter. */
-function project(slug: string, title: string, figure: string, secondary: string, label = "things"): Project {
+function project(slug: string, title: string, figure: string, secondary: string, label = "things", inResults = false): Project {
   return {
     slug,
     title,
@@ -12,7 +12,7 @@ function project(slug: string, title: string, figure: string, secondary: string,
     lead: "",
     body: "",
     figure: { label, value: figure },
-    secondary: { label: "extra", value: secondary },
+    secondary: { label: "extra", value: secondary, inResults },
     tags: [],
     preview: "",
     accent: "amber",
@@ -57,8 +57,8 @@ describe("hasNumber", () => {
 });
 
 describe("projectResults", () => {
-  it("leads with Introducing Titus and fills all four slots with primary figures", () => {
-    expect(projectResults().map((r) => r.figure)).toEqual(["3", "54", "16", "6"]);
+  it("leads with Introducing Titus, then the four primary figures and the one marked secondary", () => {
+    expect(projectResults().map((r) => r.figure)).toEqual(["3", "54", "16", "6", "90%+"]);
   });
 
   it("labels each figure with its label and the project title", () => {
@@ -68,12 +68,19 @@ describe("projectResults", () => {
       "containers, fictional-bassoon",
       "components, Illumina Agentic RAG",
       "agents, TheMarginCall",
+      "test coverage, fictional-bassoon",
     ]);
   });
 
   it("keys each result to the tile it came from", () => {
     const keys = projectResults().map((r) => r.key);
-    expect(keys).toEqual(["introducing-titus figure", "fictional-bassoon figure", "illumina-rag figure", "margin-call figure"]);
+    expect(keys).toEqual([
+      "introducing-titus figure",
+      "fictional-bassoon figure",
+      "illumina-rag figure",
+      "margin-call figure",
+      "fictional-bassoon secondary",
+    ]);
   });
 
   it("gives every result a unique key on the real data", () => {
@@ -82,29 +89,30 @@ describe("projectResults", () => {
   });
 
   it("lists every project’s figure before any secondary", () => {
-    const fixture = [project("a", "A", "1", "10%"), project("b", "B", "2", "20%")];
+    const fixture = [project("a", "A", "1", "10%", "things", true), project("b", "B", "2", "20%", "things", true)];
     expect(projectResults(fixture).map((r) => r.figure)).toEqual(["1", "2", "10%", "20%"]);
   });
 
-  it("leaves out a secondary with no number, such as a Roman numeral", () => {
-    const fixture = [project("a", "A", "1", "II")];
-    expect(projectResults(fixture).map((r) => r.figure)).toEqual(["1"]);
+  it("leaves out an unmarked secondary, even with a number, and keeps a marked one whatever its value", () => {
+    const fixture = [project("a", "A", "1", "10%"), project("b", "B", "2", "II", "things", true)];
+    expect(projectResults(fixture).map((r) => r.figure)).toEqual(["1", "2", "II"]);
   });
 
-  it("caps the row at four, even when there are more figures", () => {
+  it("keeps every marked secondary, with no cap on the row", () => {
     const fixture = [
-      project("a", "A", "1", "x"),
-      project("b", "B", "2", "x"),
-      project("c", "C", "3", "x"),
-      project("d", "D", "4", "x"),
-      project("e", "E", "5", "x"),
+      project("a", "A", "1", "x", "things", true),
+      project("b", "B", "2", "x", "things", true),
+      project("c", "C", "3", "x", "things", true),
+      project("d", "D", "4", "x", "things", true),
+      project("e", "E", "5", "x", "things", true),
     ];
-    expect(projectResults(fixture).map((r) => r.figure)).toEqual(["1", "2", "3", "4"]);
+    expect(projectResults(fixture)).toHaveLength(10);
   });
 
-  it("lists a numbered secondary after the figures when there are fewer than four", () => {
-    const fixture = [project("a", "A", "1", "10%"), project("b", "B", "2", "x")];
-    expect(projectResults(fixture).map((r) => r.figure)).toEqual(["1", "2", "10%"]);
+  it("keeps the site’s article count and Illumina’s savings figure out of the row", () => {
+    const keys = projectResults().map((r) => r.key);
+    expect(keys).not.toContain(secondaryKey(PROJECTS.find((p) => p.slug === "introducing-titus")!));
+    expect(keys).not.toContain(secondaryKey(PROJECTS.find((p) => p.slug === "illumina-rag")!));
   });
 
   it("returns nothing for no projects", () => {
@@ -162,5 +170,13 @@ describe("creditRef", () => {
   it("gives null for a link that is not on GitHub", () => {
     expect(creditRef("https://gitlab.com/owner/repo/pull/7")).toBeNull();
     expect(creditRef("https://example.com/owner/repo/commit/abc1234")).toBeNull();
+  });
+});
+
+describe("site copy", () => {
+  it("does not say which AI tools built the site", () => {
+    const site = PROJECTS.find((p) => p.slug === "introducing-titus")!;
+    expect(site.copilot).toBeDefined();
+    expect(site.copilot).not.toMatch(/Codex|Cursor/);
   });
 });

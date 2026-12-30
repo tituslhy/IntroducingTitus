@@ -406,7 +406,8 @@ export type Project = {
   lead: string
   body: string
   figure: { label: string; value: string }
-  secondary: { label: string; value: string }
+  /** `inResults`: also a tile in the results row at the top of Projects, after every project's figure. */
+  secondary: { label: string; value: string; inResults?: boolean }
   tags: string[]
   /** One short line for the front page's Projects door. */
   preview: string
@@ -449,7 +450,7 @@ export const PROJECTS: Project[] = [
       outcome: 'I update a role once. When I merge an article, it appears in The Titus Times and becomes searchable by the copilot and other agents.',
     },
     ask: { label: 'this site', question: 'How did you build Introducing Titus, and what do you let AI maintain?' },
-    copilot: 'I built the site mostly with Claude, with some help from Codex and Cursor. The web chat can show evidence and comparison cards built on the server and validated against A2UI. A2A offers answers and fit briefs. MCP exposes article search, reading and browsing. Both services need a key. For new articles, GPT drafts the notes and Claude checks them against the text. A script validates proposed edits before tests run. I review the pull request. A separate issue agent can propose bug fixes in pull requests or help me scope a feature without writing code.',
+    copilot: 'The web chat can show evidence and comparison cards built on the server and validated against A2UI. A2A offers answers and fit briefs. MCP exposes article search, reading and browsing. Both services need a key. For new articles, GPT drafts the notes and Claude checks them against the text. A script validates proposed edits before tests run. I review the pull request. A separate issue agent can propose bug fixes in pull requests or help me scope a feature without writing code.',
     frames: [
       {
         kind: 'image', src: '/projects/stills/introducing-titus.webp',
@@ -469,7 +470,7 @@ export const PROJECTS: Project[] = [
     lead: 'A full production-realistic stack, built to exercise a real multi-service architecture end to end, not overengineering for its own sake.',
     body: `FastAPI, LangGraph, Celery, RabbitMQ, Redis Sentinel, Citus distributed Postgres, dual-pool PgBouncer, PostgREST, ClickHouse, Langfuse, MinIO, an LGTM observability stack, and a Next.js 14 frontend behind Nginx. Solo-built and vibe-coded end-to-end with LLMs, then audited by CodeRabbit, with ${FICTIONAL_BASSOON_COVERAGE} test coverage.`,
     figure: { label: 'containers', value: '54' },
-    secondary: { label: 'test coverage', value: FICTIONAL_BASSOON_COVERAGE },
+    secondary: { label: 'test coverage', value: FICTIONAL_BASSOON_COVERAGE, inResults: true },
     tags: ['Python', 'LangGraph', 'Postgres', 'ClickHouse', 'Docker', 'Langfuse', 'Next.js'],
     preview: 'an LLM platform in 54 containers',
     github: 'https://github.com/tituslhy/fictional-bassoon',

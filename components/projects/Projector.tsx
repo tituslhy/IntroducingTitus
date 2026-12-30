@@ -43,8 +43,8 @@ const prefersReduce = () => canMatch() && window.matchMedia(REDUCE).matches
 
 /**
  * A screen over a strip of film. While at least half of it is on screen it plays its frames by itself,
- * one after another, and loops; hovering with a mouse holds the frame, and picking a frame or pressing
- * Pause stops it. It starts paused for people who ask for reduced motion.
+ * one after another, and loops; hovering with a mouse or keyboard focus inside holds the frame, and picking
+ * a frame or pressing Pause stops it. It starts paused for people who ask for reduced motion.
  * Frames off screen are `hidden`, so the results row and Ask Titus can ask for one through lib/reveal.
  */
 export default function Projector({
@@ -74,6 +74,9 @@ export default function Projector({
   const setPlaying = (on: boolean) => setChoice(on)
   const [seen, setSeen] = useState(false)
   const [held, setHeld] = useState(false)
+  // Focus inside holds the frame too: moving on would remove the step buttons, and focus with them.
+  const [focused, setFocused] = useState(false)
+  const focusedOn = useRef<EventTarget | null>(null)
   const [halted, setHalted] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -129,7 +132,7 @@ export default function Projector({
       setAt((at + 1) % frames.length)
     }
   }
-  const running = playing && seen && !held && frames.length > 1
+  const running = playing && seen && !held && !focused && frames.length > 1
   const pad = (n: number) => String(n).padStart(2, '0')
 
   return (
@@ -140,6 +143,17 @@ export default function Projector({
       aria-label={label}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld(true)}
       onPointerLeave={() => setHeld(false)}
+      onFocus={(e) => {
+        // Coming back to the browser window focuses the same button again: that isn't a new hold.
+        if (focusedOn.current !== e.target) setFocused(true)
+        focusedOn.current = e.target
+      }}
+      onBlur={(e) => {
+        // The window lost focus, not the button.
+        if (document.activeElement === e.target) return
+        focusedOn.current = null
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
       className="projector rounded-[20px] bg-[var(--film-edge)] px-3 pt-3"
     >
       <div
@@ -188,7 +202,7 @@ export default function Projector({
           <b className="font-medium text-amber-hi">
             {pad(at + 1)}/{pad(frames.length)}
           </b>{' '}
-          {steps ? steps.map((name, i) => (
+          {steps ? <div className="projector-steps">{steps.map((name, i) => (
             <button
               key={name}
               type="button"
@@ -198,14 +212,17 @@ export default function Projector({
             >
               {name}
             </button>
-          )) : <span className="flex-1">· {frames[at].caption}</span>}
+          ))}</div> : <span className="flex-1">· {frames[at].caption}</span>}
         </div>
         {frames.length > 1 && (
           <button
             type="button"
             onClick={() => {
-              // Play wins over the current hover. The next mouse entry holds the film again.
-              if (!playing) setHeld(false)
+              // Play wins over the current hover or focus. The next mouse entry or focus move holds the film again.
+              if (!playing) {
+                setHeld(false)
+                setFocused(false)
+              }
               setPlaying(!playing)
               setHalted(playing)
             }}
