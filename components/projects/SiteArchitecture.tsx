@@ -3,7 +3,7 @@ import type { Project } from '@/lib/profile'
 import { figureKey, secondaryKey } from '@/lib/projects'
 import styles from './SiteArchitecture.module.css'
 
-export function SiteTitle({ project }: { project: Project }) {
+export function SiteTitle({ project }: Readonly<{ project: Project }>) {
   return (
     <div data-tech={figureKey(project)} className={`glow-tile bg-ink text-paper ${styles.cover}`}>
       <div>

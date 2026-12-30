@@ -5,11 +5,15 @@ import { ProjectorStep } from './Projector'
 import { routes } from './site-routes'
 import styles from './SiteArchitecture.module.css'
 
-export default function SiteMap({ articles }: { articles: number }) {
+export default function SiteMap({ articles }: Readonly<{ articles: number }>) {
   const step = useContext(ProjectorStep)
   const { id: route, label, title, text } = routes[step]
   const agent = route === 'web' || route === 'a2a'
   const search = route !== 'publishing'
+  // The library lights last: after the agent and the search, after the search alone, or straight from a new post.
+  let libraryStage = 2
+  if (agent) libraryStage = 4
+  else if (search) libraryStage = 3
   return (
     <div className={styles.scene}>
       <svg className={styles.map} viewBox="0 0 330 326" role="img" aria-label="The website and A2A use Ask Titus. MCP goes directly to Jev. All three search the same library, updated through GitHub Actions.">
@@ -37,7 +41,7 @@ export default function SiteMap({ articles }: { articles: number }) {
             <rect x="3" y="170" width="324" height="40" rx="10" />
             <text x="165" y="197">Jev search</text>
           </g>
-          <g data-lit="true" data-stage={agent ? 4 : search ? 3 : 2}>
+          <g data-lit="true" data-stage={libraryStage}>
             <rect x="3" y="230" width="324" height="40" rx="20" />
             <text x="165" y="257">{articles} articles</text>
           </g>
