@@ -12,7 +12,7 @@ import { loadColophonTraces, stepsFor, titlesFor } from '@/lib/colophon-traces-l
 import { A2A_PATH, ARTICLE_COUNT_NUMBER, COLOPHON_PATH, MCP_PATH, numberToWords } from '@/lib/content'
 import { loadScorecard, type Scorecard } from '@/lib/eval-results'
 import { FIT_LEVEL_LABELS, NOT_ON_FILE_NOTE, type FitBrief } from '@/lib/fit-brief'
-import { PAGE_TARGETS, SITE_PAGES, SOCIAL } from '@/lib/profile'
+import { PAGE_TARGETS, SITE_PAGES, SITE_REPO, SOCIAL } from '@/lib/profile'
 import { MAX_ARTICLES_PER_REPLY, MAX_READING_CALLS, SECTION_BUDGET_CHARS } from '@/lib/search-config'
 import { DOWNLOAD_MB, KOKORO_MODEL, KOKORO_VOICE } from '@/lib/voice-reply/config'
 
@@ -28,7 +28,6 @@ export const metadata: Metadata = {
   twitter: { title: TITLE, description: DESCRIPTION },
 }
 
-const REPO_URL = 'https://github.com/tituslhy/IntroducingTitus'
 /** The patched voice model, with its card saying what changed and why. */
 const VOICE_MODEL_URL = `https://huggingface.co/${KOKORO_MODEL}`
 
@@ -585,7 +584,7 @@ export default function ColophonPage() {
             <p className={`${prose} mt-3`}>
               No agent framework. Four tools and at most four rounds is one loop, and a loop I can read end to end is one
               I can debug at 2am. The source is on{' '}
-              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="text-amber underline underline-offset-2">
+              <a href={SITE_REPO} target="_blank" rel="noopener noreferrer" className="text-amber underline underline-offset-2">
                 GitHub
               </a>
               , and I write about how I build things on{' '}

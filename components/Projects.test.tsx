@@ -1,4 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ARTICLE_COUNT_NUMBER, COLOPHON_PATH } from '@/lib/content'
 import { openCopilot } from '@/lib/copilot-events'
 import { figureKey, projectResults } from '@/lib/projects'
 import { EARLIER_PROJECTS, OPEN_SOURCE, PROJECTS, pageFolio, type Project } from '@/lib/profile'
@@ -6,6 +9,7 @@ import Projects from './Projects'
 
 jest.mock('@/lib/copilot-events', () => ({ openCopilot: jest.fn() }))
 
+const site = PROJECTS.find((p) => p.slug === 'introducing-titus')!
 const bassoon = PROJECTS.find((p) => p.slug === 'fictional-bassoon')!
 const illumina = PROJECTS.find((p) => p.slug === 'illumina-rag')!
 const marginCall = PROJECTS.find((p) => p.slug === 'margin-call')!
@@ -45,25 +49,41 @@ describe('Projects header', () => {
 })
 
 describe('results row', () => {
-  it('shows the four real results, labelled by figure and project', () => {
+  it('shows the five real results, labelled by figure and project', () => {
     render(<Projects />)
     for (const r of projectResults()) {
       expect(screen.getByText(r.label)).toBeInTheDocument()
     }
-    const buttons = screen.getAllByRole('button').filter((b) => b.textContent?.includes('containers, fictional-bassoon') || projectResults().some((r) => b.textContent?.includes(r.label)))
-    expect(buttons).toHaveLength(4)
+    const row = screen.getByRole('button', { name: /ways in, Introducing Titus/ }).closest('ul') as HTMLElement
+    expect(within(row).getAllByRole('button')).toHaveLength(5)
   })
 
-  it('rings the project’s highlight tile when its result is clicked', () => {
-    const { container } = render(<Projects />)
-    fireEvent.click(screen.getByRole('button', { name: /containers, fictional-bassoon/ }))
-    expect(container.querySelector('[data-tech="fictional-bassoon figure"]')).toHaveClass('result-flash')
-  })
-
-  it('rings the corner note when a secondary result is clicked', () => {
+  it('reveals the title card and rings only the corner note when the test coverage result is clicked', async () => {
     const { container } = render(<Projects />)
     fireEvent.click(screen.getByRole('button', { name: /test coverage, fictional-bassoon/ }))
-    expect(container.querySelector('[data-tech="fictional-bassoon secondary"]')).toHaveClass('result-flash')
+    const note = container.querySelector('[data-tech="fictional-bassoon secondary"]')
+    await waitFor(() => expect(note).toHaveClass('result-flash'))
+    expect(note).toBeVisible()
+    expect(container.querySelector('[data-tech="fictional-bassoon figure"]')).not.toHaveClass('result-flash')
+  })
+
+  it('reveals and rings the project’s title when its result is clicked over the opening video', async () => {
+    const { container } = render(<Projects />)
+    fireEvent.click(screen.getByRole('button', { name: /containers, fictional-bassoon/ }))
+    const title = container.querySelector('[data-tech="fictional-bassoon figure"]')
+    await waitFor(() => expect(title).toHaveClass('result-flash'))
+    expect(title).toBeVisible()
+  })
+
+  it('brings back the site title card and rings it when its result is clicked during a diagram', async () => {
+    const { container } = render(<Projects />)
+    const article = articleFor(container, site)
+    fireEvent.click(within(article).getByRole('button', { name: /^Frame 3:/ }))
+    expect(within(article).getByRole('img')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /ways in, Introducing Titus/ }))
+    const title = article.querySelector('[data-tech="introducing-titus figure"]')
+    await waitFor(() => expect(title).toHaveClass('result-flash'))
+    expect(title).toBeVisible()
   })
 })
 
@@ -84,6 +104,60 @@ describe('On this page', () => {
 })
 
 describe('featured projects', () => {
+  it('opens with this site, linking to its guide and source', () => {
+    const { container } = render(<Projects />)
+    const article = articleFor(container, site)
+    expect(container.querySelector('article')).toBe(article)
+    expect(within(article).getByRole('link', { name: /How Ask Titus works/ })).toHaveAttribute('href', COLOPHON_PATH)
+    expect(within(article).getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/tituslhy/IntroducingTitus')
+    fireEvent.click(within(article).getByRole('button', { name: /^Frame 2:/ }))
+    const title = article.querySelector('[data-reveal="1"]') as HTMLElement
+    expect(title).toHaveTextContent(`${ARTICLE_COUNT_NUMBER} articles`)
+    expect(within(title).getAllByRole('term').map((entry) => entry.textContent)).toEqual(['Website', 'A2A', 'MCP'])
+  })
+
+  it('keeps one architecture map while the four step buttons change its path and story', () => {
+    const { container } = render(<Projects />)
+    const projector = within(articleFor(container, site)).getByRole('group', { name: 'Introducing Titus' })
+    expect(projector.querySelectorAll('.projector-thumb')).toHaveLength(4)
+    const architecture = within(projector).getByRole('button', { name: /^Frame 3:/ })
+    expect(architecture).toHaveTextContent('Architecture')
+    fireEvent.click(architecture)
+    expect(architecture.querySelector('.projector-bar')).toHaveStyle({ animationDuration: '7500ms' })
+    const map = within(projector).getByRole('img', { name: /Ask Titus/ })
+    const library = `${ARTICLE_COUNT_NUMBER} articles`
+    const paths = [
+      ['Website', /A2UI card/, ['Website', 'Ask Titus', 'Jev search', library]],
+      ['A2A', /streams back an answer/, ['A2A', 'Ask Titus', 'Jev search', library]],
+      ['MCP', /read a section/, ['MCP', 'Jev search', library]],
+      ['Posts', /Claude checks/, [library, 'GitHub Actions']],
+    ] as const
+    paths.forEach(([name, story, path]) => {
+      const step = within(projector).getByRole('button', { name })
+      fireEvent.click(step)
+      expect(step).toHaveAttribute('aria-pressed', 'true')
+      expect(architecture).toHaveAttribute('aria-current', 'true')
+      expect(within(projector).getByRole('img')).toBe(map)
+      expect(within(projector).getByText(story)).toBeVisible()
+      const lit = Array.from(map.querySelectorAll('g[data-lit="true"]'), (node) => node.querySelector('text')?.textContent)
+      expect(lit).toEqual(path)
+    })
+  })
+
+  it('shows how the issue agent handles bugs and features after the architecture', () => {
+    const { container } = render(<Projects />)
+    const projector = within(articleFor(container, site)).getByRole('group', { name: 'Introducing Titus' })
+    const issues = within(projector).getByRole('button', { name: /^Frame 4:/ })
+    expect(issues).toHaveTextContent('Issues')
+    fireEvent.click(issues)
+    const map = within(projector).getByRole('img', { name: /GitHub issue/i })
+    expect(map).toHaveAccessibleName(/bug.*fix.*feature.*approval.*plan/i)
+    expect(map).toHaveTextContent('agent:bug')
+    expect(map).toHaveTextContent('agent:feature')
+    expect(map).toHaveTextContent('Pull request')
+    expect(map).toHaveTextContent('Task list')
+  })
+
   it.each(PROJECTS.map((p) => [p.slug] as const))('gives %s an anchored article', (slug) => {
     const { container } = render(<Projects />)
     expect(container.querySelector(`article#project-${slug}`)).toBeInTheDocument()
@@ -126,14 +200,16 @@ describe('featured projects', () => {
     expect(within(article).queryByRole('link', { name: /GitHub|Demo/ })).toBeNull()
   })
 
-  it('puts the title card first on each projector, then the project’s own frames, in order', () => {
+  it('opens each featured projector with artwork, then the title card and supporting frames', () => {
     const { container } = render(<Projects />)
     for (const p of PROJECTS) {
       const article = articleFor(container, p)
       expect(article.querySelectorAll('[data-reveal]')).toHaveLength(p.frames.length + 1)
-      expect(within(article).getByRole('button', { name: `Frame 1: ${p.figure.value} ${p.caption}` })).toBeInTheDocument()
-      p.frames.forEach((f, i) => {
-        expect(within(article).getByRole('button', { name: `Frame ${i + 2}: ${f.caption}` })).toBeInTheDocument()
+      expect(['image', 'video']).toContain(p.frames[0].kind)
+      expect(within(article).getByRole('button', { name: `Frame 1: ${p.frames[0].caption}` })).toHaveAttribute('aria-current', 'true')
+      expect(within(article).getByRole('button', { name: `Frame 2: ${p.figure.value} ${p.caption}` })).toBeInTheDocument()
+      p.frames.slice(1).forEach((f, i) => {
+        expect(within(article).getByRole('button', { name: `Frame ${i + 3}: ${f.caption}` })).toBeInTheDocument()
       })
     }
   })
@@ -141,21 +217,35 @@ describe('featured projects', () => {
   it('keys the title card’s figure to its tile, so a result can ring it', () => {
     const { container } = render(<Projects />)
     for (const p of PROJECTS) {
-      expect(articleFor(container, p).querySelector(`[data-reveal="0"] [data-tech="${figureKey(p)}"]`)).toBeInTheDocument()
+      expect(articleFor(container, p).querySelector(`[data-reveal="1"] [data-tech="${figureKey(p)}"]`)).toBeInTheDocument()
     }
   })
 
-  it('opens the bassoon projector on its bear, the one illustration (the first frame after the title card), as a silent loop', () => {
+  it.each([site, illumina, marginCall])('opens $title with a local still and repeats it as a decorative thumbnail', (project) => {
     const { container } = render(<Projects />)
-    const video = articleFor(container, bassoon).querySelector('[data-reveal="1"] video') as HTMLVideoElement
-    expect(video).toBeInTheDocument()
+    const article = articleFor(container, project)
+    const src = `/projects/stills/${project.slug}.webp`
+    expect(statSync(join(process.cwd(), 'public', src)).size).toBeGreaterThan(0)
+    const thumb = within(article).getByRole('button', { name: /^Frame 1:/ })
+    expect(thumb.querySelector('img')).toHaveAttribute('src', src)
+    expect(thumb.querySelector('img')).toHaveAttribute('alt', '')
+    const still = within(article).getByRole('img', { name: /\S/ })
+    expect(still).toHaveAttribute('src', src)
+    expect(still).toHaveAttribute('loading', 'lazy')
+    if (project !== marginCall) expect(article.querySelector('.projector-screen')).toHaveClass('projector-compact')
+  })
+
+  it('opens with the bassoon bear as a silent loop', () => {
+    const { container } = render(<Projects />)
+    const video = articleFor(container, bassoon).querySelector('[data-reveal="0"] video') as HTMLVideoElement
+    expect(video).toBeVisible()
     expect(video).toHaveAttribute('src', '/projects/bassoon-bear.mp4')
     expect(video).toHaveAttribute('poster', '/projects/bassoon-bear-poster.webp')
     expect(video.muted).toBe(true)
     expect(video.loop).toBe(true)
   })
 
-  it('gives fictional-bassoon’s projector three thumbs: the title card, the bear, then the Architecture', () => {
+  it('gives fictional-bassoon’s projector three thumbs: the bear, the title card, then the Architecture', () => {
     const { container } = render(<Projects />)
     const thumbs = articleFor(container, bassoon).querySelectorAll('.projector-strip button')
     expect(thumbs).toHaveLength(3)
@@ -172,7 +262,7 @@ describe('featured projects', () => {
   it('uses the bear’s poster as its strip thumb, so the film strip shows a still', () => {
     const { container } = render(<Projects />)
     const thumb = within(articleFor(container, bassoon)).getByRole('button', {
-      name: 'Frame 2: The name: a woodwind instrument I once thought was a bear · video made with Qwen',
+      name: 'Frame 1: The name: a woodwind instrument I once thought was a bear · video made with Qwen',
     })
     expect(thumb.querySelector('img')).toHaveAttribute('src', '/projects/bassoon-bear-poster.webp')
   })
@@ -211,13 +301,15 @@ describe('featured projects', () => {
     const { container } = render(<Projects />)
     const article = articleFor(container, illumina)
     expect(article.querySelectorAll('.dg')).toHaveLength(2)
-    expect(within(article).getByRole('button', { name: /Frame 2: Getting ready/ })).toBeInTheDocument()
-    expect(within(article).getByRole('button', { name: /Frame 3: An answer can be three lines/ })).toBeInTheDocument()
+    expect(within(article).getByRole('button', { name: /Frame 3: Getting ready/ })).toBeInTheDocument()
+    expect(within(article).getByRole('button', { name: /Frame 4: An answer can be three lines/ })).toBeInTheDocument()
   })
 
   it('shows the demo video as a play poster on TheMarginCall’s projector', () => {
     const { container } = render(<Projects />)
-    expect(within(articleFor(container, marginCall)).getByRole('button', { name: 'Play TheMarginCall demo', hidden: true })).toBeInTheDocument()
+    const article = articleFor(container, marginCall)
+    fireEvent.click(within(article).getByRole('button', { name: /Frame 3: The demo/ }))
+    expect(within(article).getByRole('button', { name: 'Play TheMarginCall demo' })).toBeVisible()
   })
 
   it('shows the highlight: the figure as plain text with its caption, and the figure’s key', () => {
@@ -287,6 +379,7 @@ describe('featured projects', () => {
       fireEvent.click(within(articleFor(container, p)).getByRole('button', { name: `Ask about ${p.ask.label}` }))
     }
     expect(openCopilot).toHaveBeenCalledTimes(PROJECTS.length)
+    expect(openCopilot).toHaveBeenCalledWith('chat', site.ask.question)
     expect(openCopilot).toHaveBeenCalledWith('chat', bassoon.ask.question)
     expect(openCopilot).toHaveBeenCalledWith('chat', illumina.ask.question)
   })
@@ -450,10 +543,10 @@ describe('fictional-bassoon projector: compact frames', () => {
   it('marks the title card, the bear video and not the Architecture diagram as compact', () => {
     const { container } = render(<Projects />)
     const article = bassoonArticle(container)
-    fireEvent.click(within(article).getByRole('button', { name: `Frame 1: ${titleCaption}` }))
+    fireEvent.click(within(article).getByRole('button', { name: `Frame 1: ${videoFrame.caption}` }))
     expect(screenOf(container)).toHaveClass('projector-compact')
 
-    fireEvent.click(within(article).getByRole('button', { name: `Frame 2: ${videoFrame.caption}` }))
+    fireEvent.click(within(article).getByRole('button', { name: `Frame 2: ${titleCaption}` }))
     expect(screenOf(container)).toHaveClass('projector-compact')
 
     fireEvent.click(within(article).getByRole('button', { name: `Frame 3: ${diagramFrame.caption}` }))
@@ -461,7 +554,7 @@ describe('fictional-bassoon projector: compact frames', () => {
     expect(screenOf(container)).toHaveClass('projector-fit')
   })
 
-  it('starts on the title card, so the screen is compact before anything is picked', () => {
+  it('starts on the bear, so the screen is compact before anything is picked', () => {
     const { container } = render(<Projects />)
     expect(screenOf(container)).toHaveClass('projector-compact')
   })

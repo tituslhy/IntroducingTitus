@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { REVEAL_EVENT } from '@/lib/reveal'
 
 export type ProjectorFrame = {
@@ -9,8 +9,10 @@ export type ProjectorFrame = {
   /** The small picture or words on the film strip under the screen. */
   thumb: ReactNode
   caption: string
-  /** How long it stays up while playing, in ms. */
+  /** Total time on screen, including all steps, in ms. */
   ms?: number
+  /** Each step uses an equal share of the frame's time and progress bar. */
+  steps?: readonly string[]
   /**
    * Keeps the plain widescreen screen on a phone even when the projector is `tall` or `fit` (a title card,
    * a still, a video): only the diagrams need the extra height, and the screen eases between the two.
@@ -27,6 +29,7 @@ export const DEFAULT_MS = 3500
  * Hovering or picking a frame only stops the projector moving on, so a picked video still plays.
  */
 export const ProjectorMotion = createContext(true)
+export const ProjectorStep = createContext(0)
 
 const REDUCE = '(prefers-reduced-motion: reduce)'
 const canMatch = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -40,8 +43,8 @@ const prefersReduce = () => canMatch() && window.matchMedia(REDUCE).matches
 
 /**
  * A screen over a strip of film. While at least half of it is on screen it plays its frames by itself,
- * one after another, and loops; hovering with a mouse holds the frame, and picking a frame or pressing
- * Pause stops it. It starts paused for people who ask for reduced motion.
+ * one after another, and loops; hovering with a mouse or keyboard focus inside holds the frame, and picking
+ * a frame or pressing Pause stops it. It starts paused for people who ask for reduced motion.
  * Frames off screen are `hidden`, so the results row and Ask Titus can ask for one through lib/reveal.
  */
 export default function Projector({
@@ -61,6 +64,9 @@ export default function Projector({
   onFrame?: (i: number) => void
 }) {
   const [at, setAt] = useState(0)
+  const [step, setStep] = useState(0)
+  const steps = frames[at].steps
+  const stepCount = steps?.length || 1
   // Plays unless the visitor asked for less motion (paused on the server), until they say otherwise.
   const reduce = useSyncExternalStore(subscribeReduce, prefersReduce, () => true)
   const [choice, setChoice] = useState<boolean | null>(null)
@@ -68,6 +74,9 @@ export default function Projector({
   const setPlaying = (on: boolean) => setChoice(on)
   const [seen, setSeen] = useState(false)
   const [held, setHeld] = useState(false)
+  // Focus inside holds the frame too: moving on would remove the step buttons, and focus with them.
+  const [focused, setFocused] = useState(false)
+  const focusedOn = useRef<EventTarget | null>(null)
   const [halted, setHalted] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -89,6 +98,7 @@ export default function Projector({
       const i = Number((e as CustomEvent<string>).detail)
       if (Number.isInteger(i) && i >= 0 && i < frames.length) {
         setPlaying(false)
+        setStep(0)
         setAt(i)
       }
     }
@@ -109,11 +119,20 @@ export default function Projector({
     if (s && th && typeof s.scrollTo === 'function') s.scrollTo({ left: th.offsetLeft - s.clientWidth / 2 + th.clientWidth / 2, behavior: 'smooth' })
   }, [at, onFrame])
 
-  const pick = (i: number) => {
+  const pick = (i: number, part = 0) => {
     setPlaying(false)
+    setStep(part)
     setAt(i)
   }
-  const running = playing && seen && !held && frames.length > 1
+  const advance = () => {
+    if (!running) return
+    if (steps && step + 1 < steps.length) setStep(step + 1)
+    else {
+      setStep(0)
+      setAt((at + 1) % frames.length)
+    }
+  }
+  const running = playing && seen && !held && !focused && frames.length > 1
   const pad = (n: number) => String(n).padStart(2, '0')
 
   return (
@@ -124,6 +143,17 @@ export default function Projector({
       aria-label={label}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld(true)}
       onPointerLeave={() => setHeld(false)}
+      onFocus={(e) => {
+        // Coming back to the browser window focuses the same button again: that isn't a new hold.
+        if (focusedOn.current !== e.target) setFocused(true)
+        focusedOn.current = e.target
+      }}
+      onBlur={(e) => {
+        // The window lost focus, not the button.
+        if (document.activeElement === e.target) return
+        focusedOn.current = null
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
       className="projector rounded-[20px] bg-[var(--film-edge)] px-3 pt-3"
     >
       <div
@@ -131,7 +161,9 @@ export default function Projector({
       >
         {frames.map((f, i) => (
           <div key={i} data-reveal={i} hidden={i !== at} className="projector-frame absolute inset-0">
-            <ProjectorMotion.Provider value={!halted}>{f.node}</ProjectorMotion.Provider>
+            <ProjectorMotion.Provider value={!halted}>
+              {f.steps ? <ProjectorStep.Provider value={i === at ? step : 0}>{f.node}</ProjectorStep.Provider> : f.node}
+            </ProjectorMotion.Provider>
           </div>
         ))}
       </div>
@@ -150,10 +182,15 @@ export default function Projector({
             <Fragment key="thumb">{f.thumb}</Fragment>
             {i === at && (
               <span
-                key={at}
+                key={`${at}-${step}`}
                 className="projector-bar"
-                style={{ animationDuration: `${f.ms ?? DEFAULT_MS}ms`, animationPlayState: running ? 'running' : 'paused' }}
-                onAnimationEnd={() => running && setAt((n) => (n + 1) % frames.length)}
+                style={{
+                  '--bar-from': step / stepCount,
+                  '--bar-to': (step + 1) / stepCount,
+                  animationDuration: `${(f.ms ?? DEFAULT_MS) / stepCount}ms`,
+                  animationPlayState: running ? 'running' : 'paused',
+                } as CSSProperties}
+                onAnimationEnd={advance}
               />
             )}
           </button>
@@ -161,16 +198,31 @@ export default function Projector({
       </div>
 
       <div className="flex items-center gap-3 px-1 pb-3.5 font-mono text-[12px] leading-[1.4] text-[oklch(0.78_0.02_70)]">
-        <p className="m-0 flex-1">
+        <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <b className="font-medium text-amber-hi">
             {pad(at + 1)}/{pad(frames.length)}
           </b>{' '}
-          · {frames[at].caption}
-        </p>
+          {steps ? <div className="projector-steps">{steps.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={step === i}
+              className="py-1 text-paper underline-offset-4 hover:underline aria-pressed:text-amber-hi aria-pressed:underline"
+              onClick={() => pick(at, i)}
+            >
+              {name}
+            </button>
+          ))}</div> : <span className="flex-1">· {frames[at].caption}</span>}
+        </div>
         {frames.length > 1 && (
           <button
             type="button"
             onClick={() => {
+              // Play wins over the current hover or focus. The next mouse entry or focus move holds the film again.
+              if (!playing) {
+                setHeld(false)
+                setFocused(false)
+              }
               setPlaying(!playing)
               setHalted(playing)
             }}

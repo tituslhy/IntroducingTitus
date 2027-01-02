@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { reveal } from '@/lib/reveal'
-import Projector, { DEFAULT_MS, PROJECTOR_PAUSE, ProjectorMotion, type ProjectorFrame } from './Projector'
+import Projector, { DEFAULT_MS, PROJECTOR_PAUSE, ProjectorMotion, ProjectorStep, type ProjectorFrame } from './Projector'
 
 const frames: ProjectorFrame[] = [
   { node: <p>Slide one</p>, thumb: <span>T1</span>, caption: 'First caption', ms: 1000 },
@@ -62,8 +62,7 @@ const thumb = (n: number) => screen.getByRole('button', { name: `Frame ${n}: ${f
 const pauseButton = () => screen.queryByRole('button', { name: '❚❚ Pause' })
 const playButton = () => screen.queryByRole('button', { name: '▶ Play' })
 const isVisible = (i: number) => !group().querySelector(`[data-reveal="${i}"]`)!.hasAttribute('hidden')
-// The caption row is the only paragraph outside the frames (a frame's own text can be a paragraph too).
-const caption = () => Array.from(group().querySelectorAll('p')).find((p) => !p.closest('[data-reveal]')) as HTMLElement
+const caption = () => screen.getByText(/^\d{2}\/\d{2}$/).parentElement!
 /** jsdom has no PointerEvent, so the pointer type is set by hand for React's onPointerEnter/onPointerLeave. */
 const pointer = (type: 'pointerover' | 'pointerout', pointerType: 'mouse' | 'touch') => {
   const event = new Event(type, { bubbles: true })
@@ -207,6 +206,25 @@ describe('Projector: autoplay', () => {
     expect(bar()).toHaveStyle({ animationPlayState: 'running' })
   })
 
+  it('honours Play under the mouse after a frame pick, then holds again on the next hover', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    pointer('pointerover', 'mouse')
+    fireEvent.click(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+
+    fireEvent.click(playButton()!)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+    endBar()
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+
+    pointer('pointerout', 'mouse')
+    pointer('pointerover', 'mouse')
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    endBar()
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+  })
+
   it('does not hold still for a touch', () => {
     render(<Projector label="Test reel" frames={frames} />)
     onScreen(true)
@@ -232,6 +250,57 @@ describe('Projector: autoplay', () => {
     endBar()
     expect(caption()).toHaveTextContent('01/03 · First caption')
     expect(isVisible(0)).toBe(true)
+  })
+})
+
+describe('Projector: a diagram with steps', () => {
+  const steps = ['Website', 'A2A', 'MCP', 'Posts']
+  function Diagram() {
+    return <p>Showing {steps[useContext(ProjectorStep)]}</p>
+  }
+  const reel = [frames[0], { ...frames[1], node: <Diagram />, ms: 30000, steps }, frames[2]]
+  const expectSegment = (from: number, to: number) => {
+    expect(bar().style.getPropertyValue('--bar-from')).toBe(String(from))
+    expect(bar().style.getPropertyValue('--bar-to')).toBe(String(to))
+  }
+
+  it('fills consecutive quarters of one 30-second bar before advancing the filmstrip once', () => {
+    const onFrame = jest.fn()
+    render(<Projector label="Test reel" frames={reel} onFrame={onFrame} />)
+    onScreen(true)
+    endBar()
+    steps.forEach((name, i) => {
+      expect(thumb(2)).toHaveAttribute('aria-current', 'true')
+      expect(screen.getByRole('button', { name, pressed: true })).toBeVisible()
+      expect(screen.getByText(`Showing ${name}`)).toBeVisible()
+      expect(bar()).toHaveStyle({ animationDuration: '7500ms', animationPlayState: 'running' })
+      expectSegment(i / 4, (i + 1) / 4)
+      endBar()
+    })
+    expect(thumb(3)).toHaveAttribute('aria-current', 'true')
+    expectSegment(0, 1)
+    expect(bar()).toHaveStyle({ animationDuration: `${DEFAULT_MS}ms` })
+    expect(onFrame.mock.calls).toEqual([[0], [1], [2]])
+    expect(screen.queryByRole('button', { name: 'Posts' })).toBeNull()
+  })
+
+  it('pauses on a step pick, resumes from there, and resets on a new frame pick', () => {
+    render(<Projector label="Test reel" frames={reel} />)
+    onScreen(true)
+    endBar()
+    fireEvent.click(screen.getByRole('button', { name: 'MCP' }))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    expectSegment(0.5, 0.75)
+    endBar()
+    expect(screen.getByText('Showing MCP')).toBeVisible()
+    fireEvent.click(playButton()!)
+    endBar()
+    expect(screen.getByText('Showing Posts')).toBeVisible()
+    expectSegment(0.75, 1)
+    fireEvent.click(thumb(1))
+    fireEvent.click(thumb(2))
+    expect(screen.getByText('Showing Website')).toBeVisible()
+    expectSegment(0, 0.25)
   })
 })
 
@@ -443,5 +512,110 @@ describe('Projector: compact frames on a tall or fitted screen', () => {
     render(<Projector label="Test reel" frames={mixed} fit />)
     expect(screen.getByRole('button', { name: '❚❚ Pause' }).className).toMatch(/\btap\b/)
     expect(group().querySelector('.projector-strip')).not.toHaveClass('projector-compact')
+  })
+})
+
+describe('Projector: keyboard focus holds the reel', () => {
+  const focus = (el: HTMLElement) => act(() => el.focus())
+  const blur = (el: HTMLElement) => act(() => el.blur())
+  const steps = ['Website', 'A2A', 'MCP', 'Posts']
+  const stepReel = [frames[0], { ...frames[1], node: <p>Diagram</p>, ms: 30000, steps }, frames[2]]
+
+  it('pauses the bar when focus lands on a control inside a playing reel', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('does not advance, or unmount the focused step button, when the bar ends under focus', () => {
+    render(<Projector label="Test reel" frames={stepReel} />)
+    onScreen(true)
+    endBar()
+    expect(caption()).toHaveTextContent('02/03')
+    const mcp = screen.getByRole('button', { name: 'MCP' })
+    focus(mcp)
+    endBar()
+    expect(caption()).toHaveTextContent('02/03')
+    expect(thumb(2)).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: 'MCP' })).toBe(mcp)
+    expect(mcp).toHaveFocus()
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('keeps the hold when the mouse leaves but focus is still inside', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    pointer('pointerover', 'mouse')
+    pointer('pointerout', 'mouse')
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('keeps the hold when focus moves between controls inside the reel', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    focus(pauseButton()!)
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    focus(thumb(3))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('releases the hold when the focused control is blurred and nothing takes focus', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    blur(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+  })
+
+  it('releases the hold when focus moves to something outside the reel', () => {
+    render(
+      <>
+        <Projector label="Test reel" frames={frames} />
+        <button type="button">Outside</button>
+      </>,
+    )
+    onScreen(true)
+    focus(thumb(2))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    focus(screen.getByRole('button', { name: 'Outside' }))
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+  })
+
+  it('runs the reel when Play is pressed with focus on Play, and holds again once focus moves to another control', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    const toggle = pauseButton()!
+    fireEvent.click(toggle)
+    expect(playButton()).toBe(toggle)
+    focus(toggle)
+    fireEvent.click(toggle)
+    expect(pauseButton()).toBe(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+
+    focus(thumb(3))
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+  })
+
+  it('does not hold again on a repeat focus event after a window blur, once Play has been pressed', () => {
+    render(<Projector label="Test reel" frames={frames} />)
+    onScreen(true)
+    const toggle = pauseButton()!
+    focus(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'paused' })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
+
+    // A window blur: the button still has focus, so the document still points at it.
+    fireEvent.blur(toggle)
+    expect(toggle).toHaveFocus()
+    // Coming back to the window focuses the same button again.
+    fireEvent.focus(toggle)
+    expect(bar()).toHaveStyle({ animationPlayState: 'running' })
   })
 })

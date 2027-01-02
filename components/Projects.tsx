@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import BackToTop from '@/components/BackToTop'
 import AskPill from '@/components/tiles/AskPill'
 import GroupLabel from '@/components/tiles/GroupLabel'
@@ -11,6 +12,10 @@ import BassoonArchitectureFrame from '@/components/projects/BassoonArchitecture'
 import { IlluminaAnswer, IlluminaReady } from '@/components/projects/IlluminaDiagrams'
 import Programme, { type ProgrammeStop } from '@/components/projects/Programme'
 import Projector, { type ProjectorFrame } from '@/components/projects/Projector'
+import { SiteMaintenance, SiteTitle } from '@/components/projects/SiteArchitecture'
+import SiteMap from '@/components/projects/SiteMap'
+import { routes } from '@/components/projects/site-routes'
+import { ARTICLE_COUNT_NUMBER } from '@/lib/content'
 import { ITEM, SIDE, SIDE_LABEL, SIDE_TITLE } from '@/components/projects/layout'
 import { creditRef, figureKey, hasNumber, projectResults, secondaryKey } from '@/lib/projects'
 import { EARLIER_PROJECTS, OPEN_SOURCE, PROJECTS, pageFolio, type Project, type ProjectFrame } from '@/lib/profile'
@@ -22,6 +27,8 @@ const THUMB_WORDS = 'grid h-full place-items-center p-1 text-center font-mono te
 const projectId = (p: Project) => `project-${p.slug}`
 
 const DIAGRAMS = {
+  'site-architecture': <SiteMap articles={ARTICLE_COUNT_NUMBER} />,
+  'site-maintenance': <SiteMaintenance />,
   'illumina-ready': <IlluminaReady />,
   'illumina-answer': <IlluminaAnswer />,
   'bassoon-architecture': <BassoonArchitectureFrame />,
@@ -34,10 +41,10 @@ function toFrame(f: ProjectFrame, p: Project): ProjectorFrame {
       return {
         caption: f.caption,
         ms: f.ms,
-        // eslint-disable-next-line @next/next/no-img-element -- images are unoptimised site-wide; the screenshots stay on GitHub
-        node: <img src={f.src} alt={f.caption} loading="lazy" className="block h-full w-full bg-black object-contain" />,
+        // eslint-disable-next-line @next/next/no-img-element -- local WebP stills, shared with the filmstrip
+        node: <img src={f.src} alt={f.alt} loading="lazy" className="block h-full w-full object-cover object-[50%_30%]" />,
         // eslint-disable-next-line @next/next/no-img-element -- as above
-        thumb: <img src={f.src} alt="" loading="lazy" className="block h-full w-full object-cover object-top" />,
+        thumb: <img src={f.src} alt="" loading="lazy" className="block h-full w-full object-cover" />,
       }
     case 'video':
       return {
@@ -56,20 +63,22 @@ function toFrame(f: ProjectFrame, p: Project): ProjectorFrame {
       }
     case 'diagram':
       return {
+        steps: f.diagram === 'site-architecture' ? routes.map((route) => route.name) : undefined,
         caption: f.caption,
         ms: f.ms,
         node: <div className="dg-screen">{DIAGRAMS[f.diagram]}</div>,
-        thumb: <span className={THUMB_WORDS}>{f.label}</span>,
+        thumb: <span data-map={f.diagram === 'site-architecture' || undefined} className={THUMB_WORDS}>{f.label}</span>,
       }
   }
 }
 
-/** The projector's frames: the title card (the project's figure) first, then what the project shows. */
+/** Open with the illustration or bear video, then the figure and the supporting material. */
 function framesOf(p: Project): ProjectorFrame[] {
   const indigo = p.accent === 'blue'
   const title: ProjectorFrame = {
+    compact: true,
     caption: `${p.figure.value} ${p.caption}`,
-    node: (
+    node: p.slug === 'introducing-titus' ? <SiteTitle project={p} /> : (
       <div className="h-full [&>div]:h-full [&>div]:min-h-0 [&>div]:rounded-none">
         <HeroTile
           figure={p.figure.value}
@@ -83,8 +92,9 @@ function framesOf(p: Project): ProjectorFrame[] {
     ),
     thumb: <span className={`${THUMB_WORDS} text-[15px] ${indigo ? 'text-[oklch(0.82_0.08_254)]' : 'text-amber-hi'}`}>{p.figure.value}</span>,
   }
-  // On a phone only the diagrams get the tall screen; the title card and stills stay widescreen.
-  return [{ ...title, compact: true }, ...p.frames.map((f) => ({ ...toFrame(f, p), compact: f.kind !== 'diagram' }))]
+  const frames: ProjectorFrame[] = p.frames.map((f) => ({ ...toFrame(f, p), compact: f.kind !== 'diagram' }))
+  frames.splice(1, 0, title)
+  return frames
 }
 
 /** Name, context, sub-line and links: the left of a project. */
@@ -99,6 +109,11 @@ function Side({ project: p, sticky = true }: { project: Project; sticky?: boolea
       <h3 className={SIDE_TITLE}>{p.title}</h3>
       <p className="m-0 mt-2.5 font-serif text-[19px] leading-[1.3] text-ink">{p.sub}</p>
       <div className="mt-[18px] flex flex-wrap gap-2">
+        {p.guide && (
+          <Link href={p.guide.href} className={LINK_PILL}>
+            {p.guide.label} →
+          </Link>
+        )}
         {links.length ? (
           links.map((l) => (
             <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className={LINK_PILL}>
@@ -162,7 +177,7 @@ function Details({ project: p }: { project: Project }) {
 }
 
 /**
- * One featured project. Its projector plays the title card, then the project's stills or demo.
+ * One featured project. Its projector opens with a still or a short video.
  * A project shown as a diagram (Illumina, built at work) gets the full width for it, under its write-up.
  */
 function Featured({ project: p }: { project: Project }) {

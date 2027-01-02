@@ -81,7 +81,7 @@ Do not deviate from this stack unless explicitly instructed.
     Experience is a desk of **staff passes** (mock `design/rethink/experience-passes.html`), one per role in its
     company's colour and logo; picking one up shows that role right under the desk, one at a time (when Ask Titus names several roles, it picks up all their passes and shows those roles together, until the visitor picks one again), and "Show all roles" lists every one. Projects is a cinema
     (mock `design/rethink/projects-reel.html`): each project has a **projector** (`components/projects/Projector`) that plays
-    its title card then its stills by itself while on screen (pauses on hover, a frame pick or Pause; starts paused for
+    its opening artwork, its title card, then its other frames by itself while on screen (pauses on hover, keyboard focus, a frame pick or Pause; starts paused for
     reduced motion); fictional-bassoon also plays its architecture diagram; Illumina, built at work, plays two diagrams instead of screenshots; earlier work shares one projector;
     open source is the closing credits; a sticky programme row jumps between sections. Education keeps
     the plain tile grammar.
@@ -91,7 +91,7 @@ Do not deviate from this stack unless explicitly instructed.
 - **Headshot:** Profile photo in masthead. File: `/public/headshot.jpeg` —
   rectangular 3:4, 1px ink border, `object-position: 50% 30%`, subtle saturate/
   contrast filter. No circle crop, no amber ring/glow.
-- **No stock photos. No illustrations, with one exception: the fictional-bassoon bear (`public/projects/bassoon-bear.mp4`, a 5-second silent loop made with Qwen, poster `bassoon-bear-poster.webp`), the first frame after the title card on that project's projector on Projects. Tech logos only in the front-page hero animation**
+- **No stock photos. No illustrations, except the four pieces of opening artwork on Projects, each the first frame on its project's projector, before the title card: the fictional-bassoon bear (`public/projects/bassoon-bear.mp4`, a 5-second silent loop made with Qwen, poster `bassoon-bear-poster.webp`) and three stills made with OpenAI image generation (`public/projects/stills/`: `introducing-titus.webp`, `illumina-rag.webp`, `margin-call.webp`). Credits in `public/projects/CREDITS.md`. Don't add more without asking me. Tech logos only in the front-page hero animation**
   (files in `public/logos/`, credits in `public/logos/CREDITS.md`, never a tool I haven't used).
   **Employer logos** appear only on the Experience staff passes (`public/logos/companies/`), small and unaltered.
   Elsewhere, typography, headshot, and hairline structure carry the weight.

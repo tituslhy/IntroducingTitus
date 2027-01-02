@@ -90,6 +90,22 @@ describe('ResultsRow', () => {
       expect(within(list).getAllByRole('listitem')).toHaveLength(RESULTS.length)
     })
 
+    it('lays four results on a four-column row on a computer, with no phone span', () => {
+      const { container } = render_()
+      const list = container.querySelector('ul') as HTMLElement
+      expect(list).toHaveClass('min-[900px]:grid-cols-4')
+      expect(list.className).not.toContain('grid-cols-5')
+      expect(list.className).not.toContain('last-child')
+    })
+
+    it('lays five results on a five-column row, and the last one takes two columns on a phone', () => {
+      const five: RowResult[] = [...RESULTS, { figure: '90%+', label: 'test coverage, fictional-bassoon', key: 'five key' }, { figure: '6', label: 'agents', key: 'six key' }]
+      const { container } = render_(five)
+      const list = container.querySelector('ul') as HTMLElement
+      expect(list).toHaveClass('min-[900px]:grid-cols-5', 'max-[899px]:[&>li:last-child]:col-span-2')
+      expect(list).not.toHaveClass('min-[900px]:grid-cols-4')
+    })
+
     it('renders an empty list and no buttons when there are no results', () => {
       render_([])
       expect(screen.queryAllByRole('button')).toHaveLength(0)
